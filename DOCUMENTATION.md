@@ -3960,6 +3960,11 @@ sinon celle du formulaire) **et dans l'application** si le ticket vient d'un com
 colonne ni table nouvelle. Un ticket anonyme sans adresse ne peut pas recevoir de réponse.
 Éprouvé par `e2e/14`.
 
+`list_tickets` lit **toutes** les réponses par `lireTout()` puis les rattache aux tickets en
+mémoire. Jusqu'au 03/12/2026, la liste des tickets était recopiée dans l'adresse
+(`target_id=in.(…)`) : passé quelques centaines de tickets, l'adresse était refusée et chaque
+ticket s'affichait sans ses réponses (0 sur 111 en recette, pour 706 tickets).
+
 ### Back-office : filtre par région
 
 L'écran Comptes filtre par **région** (clients et prestataires), puis par ville. La région vient
