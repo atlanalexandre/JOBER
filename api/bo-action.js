@@ -1423,12 +1423,21 @@ ${cvIncomplet ? `
       // Les réponses d'ALANE sont tenues au journal (`bo_logs`, action
       // « repondre_ticket ») : c'est la trace de ce qui a été répondu, par qui
       // et quand, sans nouvelle table.
+      //
+      // Toutes les réponses sont lues, page par page, puis rapprochées ici.
+      // La liste des tickets était recopiée dans l'adresse (`target_id=in.(…)`) :
+      // au-delà de quelques centaines de tickets, l'adresse devenait trop longue,
+      // la lecture était refusée, et le back-office montrait chaque ticket SANS
+      // ses réponses — 0 sur 111 en recette, avec 706 tickets (03/12/2026).
       let reponses = {};
       if (data.length) {
-        const lr = await fetch(`${SUPABASE_URL}/rest/v1/bo_logs?action=eq.repondre_ticket&target_id=in.(${data.map(t => t.id).join(",")})&select=target_id,details,created_at&order=created_at.asc`, { headers });
-        const logs = await lr.json().catch(() => null);
-        if (!lr.ok || !Array.isArray(logs)) console.error(`[bo-action/list_tickets] réponses illisibles (${lr.status})`);
-        else for (const l of logs) (reponses[l.target_id] ||= []).push({ texte: l.details?.reponse || "", at: l.created_at });
+        try {
+          const logs = await lireTout(`${SUPABASE_URL}/rest/v1/bo_logs?action=eq.repondre_ticket&select=target_id,details,created_at&order=created_at.asc,id.asc`, headers);
+          const ids = new Set(data.map(t => t.id));
+          for (const l of logs) if (ids.has(l.target_id)) (reponses[l.target_id] ||= []).push({ texte: l.details?.reponse || "", at: l.created_at });
+        } catch (e) {
+          console.error("[bo-action/list_tickets] réponses illisibles :", e.message);
+        }
       }
       return res.status(200).json(data.map(t => ({ ...t, reponses: reponses[t.id] || [] })));
     }
