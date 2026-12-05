@@ -30,7 +30,7 @@ describe("page d'accueil", () => {
 
 describe("vignettes des secteurs", () => {
   it("chaque exemple de métier existe bien dans le catalogue de son secteur", async () => {
-    const { EXEMPLES_SECTEURS } = await import("../components/accueil-sections.jsx");
+    const { EXEMPLES_SECTEURS } = await import("../constants/accueil.js");
     const { METIERS, SECTORS } = await import("../constants/data.js");
     for (const s of SECTORS) {
       expect(EXEMPLES_SECTEURS[s.id], s.id).toHaveLength(3);

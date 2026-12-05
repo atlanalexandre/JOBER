@@ -24,6 +24,7 @@ import { C, font, r } from "../constants/colors.js";
 import { CASHBACK_TIERS } from "../constants/plans.js";
 import { QUALIFICATIONS_OBLIGATOIRES, METIERS, SECTORS } from "../constants/data.js";
 import { defilerVers } from "../lib/defiler.js";
+import { EXEMPLES_SECTEURS } from "../constants/accueil.js";
 
 const pourcent = (x) => `${(x * 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`;
 const TAUX_MIN = Math.min(...CASHBACK_TIERS.map(t => t.rate));
@@ -144,18 +145,7 @@ function DemoApplication({ large }) {
 // (PHOTOS_SECTEURS, fichiers dans public/accueil/) : sans elle, la vignette
 // garde la couleur et l'icône du secteur.
 const LIBELLES_SECTEURS = { distribution:"Grande distribution" };
-// Trois métiers parlants par secteur, CHOISIS dans METIERS (les premiers de la
-// liste se répétaient : « Agent de propreté · Agent de propreté et
-// d'hygiène »). Un nom absent du catalogue est simplement écarté — testé.
-export const EXEMPLES_SECTEURS = {
-  proprete:["Agent d'entretien des bureaux", "Laveur de vitres", "Agent multiservice"],
-  logistique:["Préparateur de commandes", "Cariste CACES 3", "Magasinier"],
-  hotellerie:["Femme/Valet de chambre", "Réceptionniste", "Veilleur de nuit"],
-  restauration:["Serveur(se)", "Commis de cuisine", "Plongeur"],
-  commercial:["Conseiller de vente", "Téléconseiller", "Animateur commercial"],
-  distribution:["Hôte(sse) de caisse", "Employé de rayon", "Préparateur drive"],
-  divers:["Agent de sécurité", "Aide à domicile", "Hôte(sse) d'événement"],
-};
+
 const PHOTOS_SECTEURS = {};
 
 function Secteurs({ large }) {
