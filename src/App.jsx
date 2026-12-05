@@ -139,7 +139,6 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
   // bouton sur téléphone ; sur ordinateur, elle reste à gauche du titre.
   const presentation = (
     <>
-        {!large && <MosaiqueAccueil large={false} />}
         <p style={{ color:C.textSub, fontSize: large ? 16 : 14, lineHeight:1.7, marginBottom: large ? 28 : 44, maxWidth: large ? 560 : 340 }}>
           ALANE est la plateforme française qui met en relation les entreprises et les particuliers avec des
           prestataires indépendants vérifiés, pour des prestations ponctuelles ou récurrentes partout en France.
@@ -282,6 +281,8 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
         <p style={{ color:C.textMuted, fontSize:12, textAlign:"center", marginTop:14, letterSpacing:0.3 }}>
           Gratuit · Sans engagement · Résultats immédiats
         </p>
+        {/* Téléphone : les photos juste sous le bouton, qui reste ainsi dans le premier écran. */}
+        {!large && <div style={{ marginTop:18 }}><MosaiqueAccueil large={false} /></div>}
         <CasesRoles large={large} />
         <p style={{ textAlign:"center", marginTop:10 }}>
           <a href="#decouvrir" onClick={(e)=>{ e.preventDefault(); defilerVers("decouvrir"); }}

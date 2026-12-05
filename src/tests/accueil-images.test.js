@@ -58,7 +58,7 @@ describe("photos des secteurs", () => {
 
 describe("haut de page et libellés (05/12/2026)", () => {
   it("la mosaïque de photos est en haut de la page, sur ordinateur comme sur téléphone", () => {
-    expect(app).toContain("{!large && <MosaiqueAccueil large={false} />}");
+    expect(app).toContain("{!large && <div style={{ marginTop:18 }}><MosaiqueAccueil large={false} /></div>}");
     expect(app).toContain("{large && <MosaiqueAccueil large />}");
   });
   it("« Divers » et « Commercial » sont nommés pour le visiteur", () => {
