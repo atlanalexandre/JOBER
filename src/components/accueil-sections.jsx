@@ -146,7 +146,20 @@ function DemoApplication({ large }) {
 // garde la couleur et l'icône du secteur.
 const LIBELLES_SECTEURS = { distribution:"Grande distribution" };
 
-const PHOTOS_SECTEURS = {};
+// Photos d'illustration (05/12/2026) : générées par IA à la demande
+// d'Alexandre, sans marque ni texte lisible, recadrées en 800 × 600 et
+// allégées. Ce ne sont pas des prestataires ALANE : la mention « Images
+// d'illustration » l'écrit sous les vignettes. La position garde la personne
+// dans le cadre quand la vignette devient presque carrée (téléphone).
+const PHOTOS_SECTEURS = {
+  proprete:     { src:"/accueil/secteur-proprete.jpg",     pos:"52% center" },
+  logistique:   { src:"/accueil/secteur-logistique.jpg",   pos:"50% center" },
+  hotellerie:   { src:"/accueil/secteur-hotellerie.jpg",   pos:"62% center" },
+  restauration: { src:"/accueil/secteur-restauration.jpg", pos:"58% center" },
+  commercial:   { src:"/accueil/secteur-commercial.jpg",   pos:"62% center" },
+  distribution: { src:"/accueil/secteur-distribution.jpg", pos:"64% center" },
+  divers:       { src:"/accueil/secteur-divers.jpg",       pos:"42% center" },
+};
 
 function Secteurs({ large }) {
   return (
@@ -154,20 +167,29 @@ function Secteurs({ large }) {
       {SECTORS.map(s => {
         const photo = PHOTOS_SECTEURS[s.id];
         const metiers = (EXEMPLES_SECTEURS[s.id] || []).filter(m => (METIERS[s.id] || []).includes(m));
+        const titre = <div style={{ color:C.text, fontWeight:800, fontSize: large ? 17 : 15, marginBottom:4 }}>{LIBELLES_SECTEURS[s.id] || s.label}</div>;
+        const exemples = <div style={{ color:C.textSub, fontSize:12, lineHeight:1.5 }}>{metiers.join(" · ")}</div>;
+        // Avec photo : l'image en haut, le texte dessous sur fond sombre. Posé
+        // sur la photo, le texte recouvrait les personnes et se lisait mal sur
+        // téléphone (rendu du 05/12/2026).
+        if (photo) return (
+          <div key={s.id} style={{ overflow:"hidden", borderRadius:r + 4, border:`1px solid ${s.color}55`, background:"rgba(255,255,255,0.04)", display:"flex", flexDirection:"column" }}>
+            <div role="img" aria-label={`${LIBELLES_SECTEURS[s.id] || s.label} : image d'illustration`} style={{
+              height: large ? 150 : 112, background:`url(${photo.src}) ${photo.pos}/cover`, borderBottom:`3px solid ${s.color}`,
+            }} />
+            <div style={{ padding: large ? "14px 16px 16px" : "10px 12px 12px" }}>{titre}{exemples}</div>
+          </div>
+        );
         return (
           <div key={s.id} style={{
             position:"relative", overflow:"hidden", borderRadius:r + 4, minHeight: large ? 170 : 150,
             border:`1px solid ${s.color}55`,
-            background: photo ? `linear-gradient(180deg, rgba(5,14,32,0.1), rgba(5,14,32,0.92)), url(${photo}) center/cover`
-              : `linear-gradient(150deg, ${s.color}33, ${s.color}0D 55%, rgba(255,255,255,0.02))`,
+            background:`linear-gradient(150deg, ${s.color}33, ${s.color}0D 55%, rgba(255,255,255,0.02))`,
             padding: large ? "18px 18px 16px" : "14px 14px 12px", display:"flex", flexDirection:"column", justifyContent:"space-between",
           }}>
-            {!photo && <div aria-hidden="true" style={{ position:"absolute", right:-6, top:-8, fontSize: large ? 64 : 52, opacity:0.22 }}>{s.banner}</div>}
+            <div aria-hidden="true" style={{ position:"absolute", right:-6, top:-8, fontSize: large ? 64 : 52, opacity:0.22 }}>{s.banner}</div>
             <div style={{ fontSize: large ? 30 : 26 }} aria-hidden="true">{s.icon}</div>
-            <div>
-              <div style={{ color:C.text, fontWeight:800, fontSize: large ? 17 : 15, marginBottom:4 }}>{LIBELLES_SECTEURS[s.id] || s.label}</div>
-              <div style={{ color:C.textSub, fontSize:12, lineHeight:1.5 }}>{metiers.join(" · ")}</div>
-            </div>
+            <div>{titre}{exemples}</div>
           </div>
         );
       })}
@@ -267,6 +289,7 @@ export function SectionsAccueil({ onCommencer, onFaq, onContact, large = false }
       <section style={section}>
         <Titre large={large} sur={`${NB_SECTEURS} secteurs, ${NB_METIERS_TOTAL} métiers`}>Du ménage à la logistique, de l'hôtel au magasin</Titre>
         <Secteurs large={large} />
+        <p style={{ color:C.textMuted, fontSize:11, margin:"10px 0 0" }}>Images d'illustration.</p>
       </section>
 
       {/* ── Pourquoi nous choisir ── */}

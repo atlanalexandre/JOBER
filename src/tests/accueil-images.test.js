@@ -46,3 +46,12 @@ describe("vocabulaire de la page de secours", () => {
     expect(indexHtml).not.toMatch(/\bextras?\b/i);
   });
 });
+
+describe("photos des secteurs", () => {
+  it("chaque photo existe, et la mention « Images d'illustration » les accompagne", () => {
+    const photos = [...sections.matchAll(/src:"(\/accueil\/secteur-[^"]+)"/g)].map(m => m[1]);
+    expect(photos).toHaveLength(7);
+    for (const f of photos) expect(existsSync(new URL(`../../public${f}`, import.meta.url)), f).toBe(true);
+    expect(sections).toContain("Images d'illustration.");
+  });
+});
