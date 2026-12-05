@@ -57,12 +57,20 @@ describe("photos des secteurs", () => {
 });
 
 describe("haut de page et libellés (05/12/2026)", () => {
-  it("la mosaïque de photos est en haut de la page, sur ordinateur comme sur téléphone", () => {
-    expect(app).toContain("{!large && <div style={{ marginTop:18 }}><MosaiqueAccueil large={false} /></div>}");
-    expect(app).toContain("{large && <MosaiqueAccueil large />}");
+  it("le carrousel de photos est en haut de la page, sur ordinateur comme sur téléphone", () => {
+    expect(app).toContain("{!large && <div style={{ marginTop:18 }}><CarrouselAccueil large={false} /></div>}");
+    expect(app).toContain("{large && <CarrouselAccueil large />}");
   });
   it("« Divers » et « Commercial » sont nommés pour le visiteur", () => {
     expect(sections).toContain('commercial:"Commerce et vente"');
     expect(sections).toContain('divers:"Sécurité, accueil et services"');
+  });
+});
+
+describe("carrousel du haut de page", () => {
+  it("change de photo toutes les 2 secondes, sur les 7 secteurs", () => {
+    expect(sections).toContain("const DUREE_PHOTO_MS = 2000;");
+    const ordre = sections.match(/ORDRE_CARROUSEL = \[([^\]]+)\]/)[1].split(",").map(x => x.trim().replace(/"/g, ""));
+    expect(new Set(ordre).size).toBe(7);
   });
 });

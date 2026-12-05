@@ -139,26 +139,49 @@ function DemoApplication({ large }) {
 }
 
 // ── Des visages dès le haut de la page (05/12/2026) ──
-// Les photos des secteurs n'arrivaient qu'après deux défilements : le premier
-// regard ne voyait que du texte. Trois d'entre elles, en mosaïque, sous le
-// titre (ordinateur) ou sous le bouton (téléphone, pour qu'il reste dans le
-// premier écran).
-const MOSAIQUE = ["hotellerie", "restauration", "proprete"];
+// Une grande photo qui change seule toutes les 2 secondes, avec le secteur et
+// un métier écrits dessus (proposition B choisie par Alexandre ; la mosaïque
+// de trois petites photos faisait « bricolé » et coupait les têtes). Sous le
+// titre sur ordinateur, sous le bouton sur téléphone — pour que « Commencer »
+// reste dans le premier écran. Arrêtée pour qui réduit les animations ; un
+// point sous la photo permet de choisir.
+const ORDRE_CARROUSEL = ["hotellerie", "restauration", "proprete", "logistique", "distribution", "commercial", "divers"];
+const DUREE_PHOTO_MS = 2000;
 
-export function MosaiqueAccueil({ large }) {
+export function CarrouselAccueil({ large }) {
+  const [active, setActive] = useState(0);
+  const [pause, setPause] = useState(false);
+  useEffect(() => {
+    if (pause || animationsReduites()) return undefined;
+    const t = setInterval(() => setActive(a => (a + 1) % ORDRE_CARROUSEL.length), DUREE_PHOTO_MS);
+    return () => clearInterval(t);
+  }, [pause]);
+  const id = ORDRE_CARROUSEL[active];
+  const nom = LIBELLES_SECTEURS[id] || SECTORS.find(x => x.id === id)?.label;
+  const metier = (EXEMPLES_SECTEURS[id] || [])[0];
   return (
     <div style={{ marginBottom: large ? 30 : 24 }}>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap: large ? 10 : 8 }}>
-        {MOSAIQUE.map(id => {
-          const photo = PHOTOS_SECTEURS[id];
-          const nom = LIBELLES_SECTEURS[id] || SECTORS.find(x => x.id === id)?.label;
-          return (
-            <div key={id} role="img" aria-label={nom} style={{
-              aspectRatio:"1 / 1", borderRadius:r + 2, border:"1px solid rgba(255,255,255,0.10)",
-              background:`url(${photo.src}) ${photo.pos}/cover`,
-            }} />
-          );
-        })}
+      <div role="img" aria-label={`${nom}${metier ? ` : ${metier}` : ""}`} style={{
+        position:"relative", overflow:"hidden", borderRadius:r + 8, aspectRatio: large ? "16 / 9" : "4 / 3",
+        border:"1px solid rgba(255,255,255,0.12)", background:"#0A1628", boxShadow:"0 20px 50px rgba(0,0,0,0.35)",
+      }}>
+        {ORDRE_CARROUSEL.map((k, i) => (
+          <div key={k} aria-hidden="true" style={{
+            position:"absolute", inset:0, background:`url(${PHOTOS_SECTEURS[k].src}) ${PHOTOS_SECTEURS[k].pos}/cover`,
+            opacity: i === active ? 1 : 0, transition:"opacity 0.7s ease",
+          }} />
+        ))}
+        <div style={{ position:"absolute", left:12, bottom:12, background:"rgba(5,14,32,0.68)", color:C.text, fontSize:12.5, fontWeight:700, padding:"5px 11px", borderRadius:20 }}>
+          {nom}{metier ? ` · ${metier}` : ""}
+        </div>
+      </div>
+      <div style={{ display:"flex", gap:6, justifyContent:"center", marginTop:10 }}>
+        {ORDRE_CARROUSEL.map((k, i) => (
+          <button key={k} onClick={() => { setActive(i); setPause(true); }} aria-label={`Voir : ${LIBELLES_SECTEURS[k] || SECTORS.find(x => x.id === k)?.label}`} style={{
+            width: i === active ? 20 : 7, height:7, borderRadius:4, border:"none", padding:0, cursor:"pointer",
+            background: i === active ? C.text : "rgba(255,255,255,0.3)", transition:"all 0.3s ease",
+          }} />
+        ))}
       </div>
     </div>
   );
