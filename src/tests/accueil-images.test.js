@@ -48,11 +48,11 @@ describe("vocabulaire de la page de secours", () => {
 });
 
 describe("photos des secteurs", () => {
-  it("chaque photo existe, et la mention « Images d'illustration » les accompagne", () => {
+  it("chaque photo existe, sans mention « Images d'illustration » (retirée le 05/12/2026)", () => {
     const photos = [...sections.matchAll(/src:"(\/accueil\/secteur-[^"]+)"/g)].map(m => m[1]);
     expect(photos).toHaveLength(7);
     for (const f of photos) expect(existsSync(new URL(`../../public${f}`, import.meta.url)), f).toBe(true);
-    expect(sections).toContain("Images d'illustration.");
+    expect(sections).not.toContain("Images d'illustration.");
   });
 });
 

@@ -148,19 +148,18 @@ const MOSAIQUE = ["hotellerie", "restauration", "proprete"];
 export function MosaiqueAccueil({ large }) {
   return (
     <div style={{ marginBottom: large ? 30 : 24 }}>
-      <div style={{ display:"grid", gridTemplateColumns:"1.4fr 1fr 1fr", gap: large ? 10 : 8 }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap: large ? 10 : 8 }}>
         {MOSAIQUE.map(id => {
           const photo = PHOTOS_SECTEURS[id];
           const nom = LIBELLES_SECTEURS[id] || SECTORS.find(x => x.id === id)?.label;
           return (
-            <div key={id} role="img" aria-label={`${nom} : image d'illustration`} style={{
-              height: large ? 150 : 104, borderRadius:r + 2, border:"1px solid rgba(255,255,255,0.10)",
+            <div key={id} role="img" aria-label={nom} style={{
+              aspectRatio:"1 / 1", borderRadius:r + 2, border:"1px solid rgba(255,255,255,0.10)",
               background:`url(${photo.src}) ${photo.pos}/cover`,
             }} />
           );
         })}
       </div>
-      <div style={{ color:C.textMuted, fontSize:10.5, marginTop:6 }}>Images d'illustration.</div>
     </div>
   );
 }
@@ -178,17 +177,19 @@ const LIBELLES_SECTEURS = { distribution:"Grande distribution", commercial:"Comm
 
 // Photos d'illustration (05/12/2026) : générées par IA à la demande
 // d'Alexandre, sans marque ni texte lisible, recadrées en 800 × 600 et
-// allégées. Ce ne sont pas des prestataires ALANE : la mention « Images
-// d'illustration » l'écrit sous les vignettes. La position garde la personne
-// dans le cadre quand la vignette devient presque carrée (téléphone).
+// allégées. La mention « Images d'illustration » a été retirée à la demande
+// d'Alexandre (05/12/2026). Le cadre suit les proportions de la photo
+// (aspect-ratio) au lieu d'une hauteur fixe : sur une largeur intermédiaire,
+// une hauteur fixe étirait la vignette et coupait les têtes. La position
+// garde le visage dans le cadre.
 const PHOTOS_SECTEURS = {
-  proprete:     { src:"/accueil/secteur-proprete.jpg",     pos:"52% center" },
-  logistique:   { src:"/accueil/secteur-logistique.jpg",   pos:"50% center" },
-  hotellerie:   { src:"/accueil/secteur-hotellerie.jpg",   pos:"62% center" },
-  restauration: { src:"/accueil/secteur-restauration.jpg", pos:"58% center" },
-  commercial:   { src:"/accueil/secteur-commercial.jpg",   pos:"62% center" },
-  distribution: { src:"/accueil/secteur-distribution.jpg", pos:"64% center" },
-  divers:       { src:"/accueil/secteur-divers.jpg",       pos:"42% center" },
+  proprete:     { src:"/accueil/secteur-proprete.jpg",     pos:"52% 40%" },
+  logistique:   { src:"/accueil/secteur-logistique.jpg",   pos:"50% 35%" },
+  hotellerie:   { src:"/accueil/secteur-hotellerie.jpg",   pos:"60% 25%" },
+  restauration: { src:"/accueil/secteur-restauration.jpg", pos:"58% 20%" },
+  commercial:   { src:"/accueil/secteur-commercial.jpg",   pos:"55% 28%" },
+  distribution: { src:"/accueil/secteur-distribution.jpg", pos:"60% 30%" },
+  divers:       { src:"/accueil/secteur-divers.jpg",       pos:"45% 25%" },
 };
 
 function Secteurs({ large }) {
@@ -204,8 +205,8 @@ function Secteurs({ large }) {
         // téléphone (rendu du 05/12/2026).
         if (photo) return (
           <div key={s.id} style={{ overflow:"hidden", borderRadius:r + 4, border:`1px solid ${s.color}55`, background:"rgba(255,255,255,0.04)", display:"flex", flexDirection:"column" }}>
-            <div role="img" aria-label={`${LIBELLES_SECTEURS[s.id] || s.label} : image d'illustration`} style={{
-              height: large ? 150 : 112, background:`url(${photo.src}) ${photo.pos}/cover`, borderBottom:`3px solid ${s.color}`,
+            <div role="img" aria-label={LIBELLES_SECTEURS[s.id] || s.label} style={{
+              aspectRatio:"4 / 3", background:`url(${photo.src}) ${photo.pos}/cover`, borderBottom:`3px solid ${s.color}`,
             }} />
             <div style={{ padding: large ? "14px 16px 16px" : "10px 12px 12px" }}>{titre}{exemples}</div>
           </div>
@@ -319,7 +320,6 @@ export function SectionsAccueil({ onCommencer, onFaq, onContact, large = false }
       <section style={section}>
         <Titre large={large} sur={`${NB_SECTEURS} secteurs, ${NB_METIERS_TOTAL} métiers`}>Du ménage à la logistique, de l'hôtel au magasin</Titre>
         <Secteurs large={large} />
-        <p style={{ color:C.textMuted, fontSize:11, margin:"10px 0 0" }}>Images d'illustration.</p>
       </section>
 
       {/* ── Pourquoi nous choisir ── */}
