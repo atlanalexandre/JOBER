@@ -144,6 +144,18 @@ function DemoApplication({ large }) {
 // (PHOTOS_SECTEURS, fichiers dans public/accueil/) : sans elle, la vignette
 // garde la couleur et l'icône du secteur.
 const LIBELLES_SECTEURS = { distribution:"Grande distribution" };
+// Trois métiers parlants par secteur, CHOISIS dans METIERS (les premiers de la
+// liste se répétaient : « Agent de propreté · Agent de propreté et
+// d'hygiène »). Un nom absent du catalogue est simplement écarté — testé.
+export const EXEMPLES_SECTEURS = {
+  proprete:["Agent d'entretien des bureaux", "Laveur de vitres", "Agent multiservice"],
+  logistique:["Préparateur de commandes", "Cariste CACES 3", "Magasinier"],
+  hotellerie:["Femme/Valet de chambre", "Réceptionniste", "Veilleur de nuit"],
+  restauration:["Serveur(se)", "Commis de cuisine", "Plongeur"],
+  commercial:["Conseiller de vente", "Téléconseiller", "Animateur commercial"],
+  distribution:["Hôte(sse) de caisse", "Employé de rayon", "Préparateur drive"],
+  divers:["Agent de sécurité", "Aide à domicile", "Hôte(sse) d'événement"],
+};
 const PHOTOS_SECTEURS = {};
 
 function Secteurs({ large }) {
@@ -151,7 +163,7 @@ function Secteurs({ large }) {
     <div style={{ display:"grid", gap: large ? 14 : 10, gridTemplateColumns: large ? "repeat(4, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))" }}>
       {SECTORS.map(s => {
         const photo = PHOTOS_SECTEURS[s.id];
-        const metiers = (METIERS[s.id] || []).slice(0, 3);
+        const metiers = (EXEMPLES_SECTEURS[s.id] || []).filter(m => (METIERS[s.id] || []).includes(m));
         return (
           <div key={s.id} style={{
             position:"relative", overflow:"hidden", borderRadius:r + 4, minHeight: large ? 170 : 150,

@@ -27,3 +27,14 @@ describe("page d'accueil", () => {
     expect(app).toMatch(/\{!large && <div[^>]*>\{presentation\}<\/div>\}/);
   });
 });
+
+describe("vignettes des secteurs", () => {
+  it("chaque exemple de métier existe bien dans le catalogue de son secteur", async () => {
+    const { EXEMPLES_SECTEURS } = await import("../components/accueil-sections.jsx");
+    const { METIERS, SECTORS } = await import("../constants/data.js");
+    for (const s of SECTORS) {
+      expect(EXEMPLES_SECTEURS[s.id], s.id).toHaveLength(3);
+      for (const m of EXEMPLES_SECTEURS[s.id]) expect(METIERS[s.id], `${s.id} : ${m}`).toContain(m);
+    }
+  });
+});
