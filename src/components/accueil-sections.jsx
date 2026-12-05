@@ -138,13 +138,43 @@ function DemoApplication({ large }) {
     : <div style={{ display:"grid", gap:24 }}>{telephone}{liste}</div>;
 }
 
+// ── Des visages dès le haut de la page (05/12/2026) ──
+// Les photos des secteurs n'arrivaient qu'après deux défilements : le premier
+// regard ne voyait que du texte. Trois d'entre elles, en mosaïque, sous le
+// titre (ordinateur) ou sous le bouton (téléphone, pour qu'il reste dans le
+// premier écran).
+const MOSAIQUE = ["hotellerie", "restauration", "proprete"];
+
+export function MosaiqueAccueil({ large }) {
+  return (
+    <div style={{ marginBottom: large ? 30 : 24 }}>
+      <div style={{ display:"grid", gridTemplateColumns:"1.4fr 1fr 1fr", gap: large ? 10 : 8 }}>
+        {MOSAIQUE.map(id => {
+          const photo = PHOTOS_SECTEURS[id];
+          const nom = LIBELLES_SECTEURS[id] || SECTORS.find(x => x.id === id)?.label;
+          return (
+            <div key={id} role="img" aria-label={`${nom} : image d'illustration`} style={{
+              height: large ? 150 : 104, borderRadius:r + 2, border:"1px solid rgba(255,255,255,0.10)",
+              background:`url(${photo.src}) ${photo.pos}/cover`,
+            }} />
+          );
+        })}
+      </div>
+      <div style={{ color:C.textMuted, fontSize:10.5, marginTop:6 }}>Images d'illustration.</div>
+    </div>
+  );
+}
+
 // ── Les secteurs en vignettes (05/12/2026) ──
 // Chaque secteur avec quelques-uns de ses métiers, lus dans METIERS : on y
 // reconnaît le sien d'un coup d'œil. Aucune disponibilité n'y est annoncée —
 // les secteurs ouvrent par étapes. Une photo pourra s'ajouter par secteur
 // (PHOTOS_SECTEURS, fichiers dans public/accueil/) : sans elle, la vignette
 // garde la couleur et l'icône du secteur.
-const LIBELLES_SECTEURS = { distribution:"Grande distribution" };
+// Libellés de la page d'accueil. « Divers » et « Commercial » ne disaient rien
+// au visiteur (avis du 05/12/2026) : on nomme ce qu'on y trouve. L'application
+// garde ses libellés courts (SECTORS), seule la vitrine change.
+const LIBELLES_SECTEURS = { distribution:"Grande distribution", commercial:"Commerce et vente", divers:"Sécurité, accueil et services" };
 
 // Photos d'illustration (05/12/2026) : générées par IA à la demande
 // d'Alexandre, sans marque ni texte lisible, recadrées en 800 × 600 et

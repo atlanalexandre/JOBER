@@ -55,3 +55,14 @@ describe("photos des secteurs", () => {
     expect(sections).toContain("Images d'illustration.");
   });
 });
+
+describe("haut de page et libellés (05/12/2026)", () => {
+  it("la mosaïque de photos est en haut de la page, sur ordinateur comme sur téléphone", () => {
+    expect(app).toContain("{!large && <MosaiqueAccueil large={false} />}");
+    expect(app).toContain("{large && <MosaiqueAccueil large />}");
+  });
+  it("« Divers » et « Commercial » sont nommés pour le visiteur", () => {
+    expect(sections).toContain('commercial:"Commerce et vente"');
+    expect(sections).toContain('divers:"Sécurité, accueil et services"');
+  });
+});

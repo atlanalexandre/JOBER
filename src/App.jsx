@@ -15,7 +15,7 @@ import { Badge, Btn, ToastContainer, ConfirmModal, PromptModal, showConfirm, fet
 import { AuthScreen } from "./components/auth.jsx";
 import { BackofficeLogin, BackofficeDashboard } from "./components/backoffice.jsx";
 import { MissionPendingScreen, StripePaymentScreen, CancellationScreen, setUseProviders } from "./components/payment.jsx";
-import { SectionsAccueil, CasesRoles } from "./components/accueil-sections.jsx";
+import { SectionsAccueil, CasesRoles, MosaiqueAccueil } from "./components/accueil-sections.jsx";
 import { defilerVers } from "./lib/defiler.js";
 import { useEcranLarge } from "./lib/ecran-large.js";
 import { PrestaOnboarding, PrestaProfileEditScreen, PrestaDashboard, MicroEntrepriseScreen, InviterClientsScreen } from "./components/presta-screens.jsx";
@@ -139,6 +139,7 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
   // bouton sur téléphone ; sur ordinateur, elle reste à gauche du titre.
   const presentation = (
     <>
+        {!large && <MosaiqueAccueil large={false} />}
         <p style={{ color:C.textSub, fontSize: large ? 16 : 14, lineHeight:1.7, marginBottom: large ? 28 : 44, maxWidth: large ? 560 : 340 }}>
           ALANE est la plateforme française qui met en relation les entreprises et les particuliers avec des
           prestataires indépendants vérifiés, pour des prestations ponctuelles ou récurrentes partout en France.
@@ -190,6 +191,7 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
           ))}
         </div>
 
+        {large && <MosaiqueAccueil large />}
     </>
   );
   return (
