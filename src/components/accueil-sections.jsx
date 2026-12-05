@@ -19,7 +19,7 @@
 //   • cashback              → CASHBACK_TIERS (src/constants/plans.js).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { C, font, r } from "../constants/colors.js";
 import { CASHBACK_TIERS } from "../constants/plans.js";
 import { QUALIFICATIONS_OBLIGATOIRES, METIERS, SECTORS } from "../constants/data.js";
@@ -56,6 +56,122 @@ const Bouton = ({ onClick, children, secondaire, large }) => (
     color: secondaire ? C.violetLight : "#fff", fontWeight:700, fontSize:15, padding:"15px", borderRadius:r + 4,
   }}>{children}</button>
 );
+
+// ── L'application en images (demande d'Alexandre du 05/12/2026) ──
+//
+// Un retour sur la page d'accueil : « il faut que la présentation soit plus
+// conviviale, photos, vidéos… ». La page ne montrait aucune image : rien du
+// produit, rien des métiers. Les trois étapes s'illustrent désormais par de
+// VRAIS écrans de l'application, capturés en recette sur une réservation
+// fictive (prestataire « Sam R. », adresse factice) et recadrés pour n'y
+// laisser aucun chiffre de la recette : afficher sur le site public le nombre
+// de prestataires de la base de test serait une allégation trompeuse. Les
+// images vivent dans public/accueil/ ; l'animation défile seule, sauf pour
+// qui a demandé à son système de réduire les animations.
+const ETAPES = [
+  { n:"1", titre:"Décrivez votre besoin", texte:"Le métier, la date, l'horaire et l'adresse. Choisissez un prestataire, ou laissez la demande à ceux qui sont disponibles près de chez vous.",
+    image:"/accueil/etape-1-besoin.jpg", legende:"La durée et le prix total, avant même de continuer" },
+  { n:"2", titre:"Voyez le prix, puis payez", texte:"Le prix total s'affiche avant de payer. Votre argent est bloqué : il n'est versé au prestataire qu'après la prestation.",
+    image:"/accueil/etape-2-prix.jpg", legende:"Le récapitulatif : tarif, frais de service, total" },
+  { n:"3", titre:"Le prestataire intervient", texte:"Vous suivez son arrivée, validez la fin de la prestation, et recevez votre facture.",
+    image:"/accueil/etape-3-suivi.jpg", legende:"La prestation confirmée, suivie depuis votre espace" },
+];
+const DUREE_ETAPE_MS = 4000;
+
+function animationsReduites() {
+  try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  catch { return false; } // navigateur ancien : on anime, comme avant
+}
+
+function DemoApplication({ large }) {
+  const [active, setActive] = useState(0);
+  const [pause, setPause] = useState(false);
+  useEffect(() => {
+    if (pause || animationsReduites()) return undefined;
+    const t = setInterval(() => setActive(a => (a + 1) % ETAPES.length), DUREE_ETAPE_MS);
+    return () => clearInterval(t);
+  }, [pause]);
+  const choisir = (i) => { setActive(i); setPause(true); };
+
+  const telephone = (
+    <div style={{ display:"flex", flexDirection:"column", alignItems:"center" }}>
+      <div aria-label="Aperçu de l'application ALANE" role="img" style={{
+        width: large ? 300 : 260, borderRadius:38, padding:"14px 10px", background:"#05080F",
+        border:"2px solid rgba(255,255,255,0.14)", boxShadow:`0 30px 70px rgba(0,0,0,0.45), 0 0 60px ${C.violet}33`,
+      }}>
+        <div style={{ width:70, height:6, borderRadius:6, background:"rgba(255,255,255,0.12)", margin:"0 auto 12px" }} />
+        <div style={{ position:"relative", borderRadius:24, overflow:"hidden", background:"#0A1628", aspectRatio:"390 / 470" }}>
+          {ETAPES.map((e, i) => (
+            <img key={e.image} src={e.image} alt={e.legende} loading="lazy" decoding="async" style={{
+              position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"contain", objectPosition:"center top",
+              opacity: i === active ? 1 : 0, transform: i === active ? "translateY(0)" : "translateY(12px)",
+              transition:"opacity 0.6s ease, transform 0.6s ease",
+            }} />
+          ))}
+        </div>
+      </div>
+      <div aria-live="polite" style={{ color:C.textSub, fontSize:13, marginTop:14, textAlign:"center", minHeight:20 }}>{ETAPES[active].legende}</div>
+    </div>
+  );
+
+  const liste = (
+    <div style={{ display:"grid", gap: large ? 12 : 10 }}>
+      {ETAPES.map((e, i) => (
+        <button key={e.n} onClick={() => choisir(i)} aria-pressed={i === active} style={{
+          display:"flex", gap:14, alignItems:"flex-start", padding:"14px 16px", textAlign:"left", cursor:"pointer",
+          background: i === active ? `${C.violet}1F` : "rgba(255,255,255,0.03)",
+          border:`1px solid ${i === active ? C.violet + "88" : "transparent"}`, borderRadius:r, transition:"all 0.4s ease",
+        }}>
+          <div style={{ width:30, height:30, borderRadius:"50%", background: i === active ? C.violet : `${C.violet}55`, color:"#fff", fontWeight:800, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>{e.n}</div>
+          <div>
+            <div style={{ color:C.text, fontWeight:700, fontSize:15 }}>{e.titre}</div>
+            <div style={{ color:C.textSub, fontSize:13, lineHeight:1.6, marginTop:2 }}>{e.texte}</div>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+
+  return large
+    ? <div style={{ display:"grid", gridTemplateColumns:"1.2fr 1fr", gap:48, alignItems:"center" }}>{liste}{telephone}</div>
+    : <div style={{ display:"grid", gap:24 }}>{telephone}{liste}</div>;
+}
+
+// ── Les secteurs en vignettes (05/12/2026) ──
+// Chaque secteur avec quelques-uns de ses métiers, lus dans METIERS : on y
+// reconnaît le sien d'un coup d'œil. Aucune disponibilité n'y est annoncée —
+// les secteurs ouvrent par étapes. Une photo pourra s'ajouter par secteur
+// (PHOTOS_SECTEURS, fichiers dans public/accueil/) : sans elle, la vignette
+// garde la couleur et l'icône du secteur.
+const LIBELLES_SECTEURS = { distribution:"Grande distribution" };
+const PHOTOS_SECTEURS = {};
+
+function Secteurs({ large }) {
+  return (
+    <div style={{ display:"grid", gap: large ? 14 : 10, gridTemplateColumns: large ? "repeat(4, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))" }}>
+      {SECTORS.map(s => {
+        const photo = PHOTOS_SECTEURS[s.id];
+        const metiers = (METIERS[s.id] || []).slice(0, 3);
+        return (
+          <div key={s.id} style={{
+            position:"relative", overflow:"hidden", borderRadius:r + 4, minHeight: large ? 170 : 150,
+            border:`1px solid ${s.color}55`,
+            background: photo ? `linear-gradient(180deg, rgba(5,14,32,0.1), rgba(5,14,32,0.92)), url(${photo}) center/cover`
+              : `linear-gradient(150deg, ${s.color}33, ${s.color}0D 55%, rgba(255,255,255,0.02))`,
+            padding: large ? "18px 18px 16px" : "14px 14px 12px", display:"flex", flexDirection:"column", justifyContent:"space-between",
+          }}>
+            {!photo && <div aria-hidden="true" style={{ position:"absolute", right:-6, top:-8, fontSize: large ? 64 : 52, opacity:0.22 }}>{s.banner}</div>}
+            <div style={{ fontSize: large ? 30 : 26 }} aria-hidden="true">{s.icon}</div>
+            <div>
+              <div style={{ color:C.text, fontWeight:800, fontSize: large ? 17 : 15, marginBottom:4 }}>{LIBELLES_SECTEURS[s.id] || s.label}</div>
+              <div style={{ color:C.textSub, fontSize:12, lineHeight:1.5 }}>{metiers.join(" · ")}</div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 const QUESTIONS = [
   ["Qui sont les prestataires ?",
@@ -142,21 +258,13 @@ export function SectionsAccueil({ onCommencer, onFaq, onContact, large = false }
       {/* ── Comment ça marche ── (arrivée de la case « Vous cherchez un prestataire ? ») */}
       <section id={ANCRE_CLIENTS} style={section}>
         <Titre large={large} sur="Comment ça marche">Un prestataire en trois étapes</Titre>
-        <div style={grille(3, large ? 16 : 10)}>
-          {[
-            ["1", "Décrivez votre besoin", "Le métier, la date, l'horaire et l'adresse. Choisissez un prestataire, ou laissez la demande à ceux qui sont disponibles près de chez vous."],
-            ["2", "Voyez le prix, puis payez", "Le prix total s'affiche avant de payer. Votre argent est bloqué : il n'est versé au prestataire qu'après la prestation."],
-            ["3", "Le prestataire intervient", "Vous suivez son arrivée, validez la fin de la prestation, et recevez votre facture."],
-          ].map(([n, t, d]) => (
-            <div key={n} style={{ display:"flex", gap:14, alignItems:"flex-start", padding:"14px 16px", background:"rgba(255,255,255,0.03)", borderRadius:r }}>
-              <div style={{ width:30, height:30, borderRadius:"50%", background:C.violet, color:"#fff", fontWeight:800, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>{n}</div>
-              <div>
-                <div style={{ color:C.text, fontWeight:700, fontSize:15 }}>{t}</div>
-                <div style={{ color:C.textSub, fontSize:13, lineHeight:1.6, marginTop:2 }}>{d}</div>
-              </div>
-            </div>
-          ))}
-        </div>
+        <DemoApplication large={large} />
+      </section>
+
+      {/* ── Les secteurs ── */}
+      <section style={section}>
+        <Titre large={large} sur={`${NB_SECTEURS} secteurs, ${NB_METIERS_TOTAL} métiers`}>Du ménage à la logistique, de l'hôtel au magasin</Titre>
+        <Secteurs large={large} />
       </section>
 
       {/* ── Pourquoi nous choisir ── */}

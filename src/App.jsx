@@ -133,67 +133,12 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
   // annonçait des places qui n'existaient plus.
   const spotsLeft = placesLeft;
   const offerActive = isLaunchPhase() && (spotsLeft == null || spotsLeft > 0);
-  return (
-    <div style={{
-      minHeight:"100%",
-      background: `linear-gradient(160deg, #050E20 0%, #0A1628 40%, #162547 70%, #1E3A7B 100%)`,
-      display:"flex", flexDirection:"column",
-      padding: large ? "0 48px 64px" : "0 28px 48px",
-      position:"relative", overflow:"hidden",
-    }}>
-      <div style={{ width:"100%", maxWidth: large ? 1120 : "none", margin:"0 auto", position:"relative" }}>
-      {/* Ambient glow effects */}
-      <div style={{ position:"absolute", top:-160, right:-160, width:420, height:420, borderRadius:"50%", background:`radial-gradient(circle, rgba(124,111,224,0.25) 0%, transparent 65%)`, pointerEvents:"none" }} />
-      <div style={{ position:"absolute", bottom:-100, left:-100, width:320, height:320, borderRadius:"50%", background:`radial-gradient(circle, rgba(30,58,123,0.4) 0%, transparent 65%)`, pointerEvents:"none" }} />
-      <div style={{ position:"absolute", top:"40%", left:"50%", transform:"translate(-50%,-50%)", width:500, height:500, borderRadius:"50%", background:`radial-gradient(circle, rgba(124,111,224,0.10) 0%, transparent 60%)`, pointerEvents:"none" }} />
-
-      {/* Le premier écran garde sa hauteur : les explications viennent dessous,
-          au défilement (02/11/2026). */}
-      <div style={{ minHeight: large ? "auto" : "100svh", display:"flex", flexDirection:"column" }}>
-      {/* Logo aligné à gauche */}
-      <div style={{ paddingTop: large ? 40 : 64, marginBottom: large ? 48 : "auto" }}>
-        <div onClick={onNext} style={{ cursor:"pointer", display:"inline-flex" }}>
-          <ALANELogo size="lg" />
-        </div>
-      </div>
-
-      {/* Hero content */}
-      <div style={{
-        flex:1, display: large ? "grid" : "flex", flexDirection:"column",
-        gridTemplateColumns: large ? "1.3fr 1fr" : undefined, gap: large ? 56 : undefined, alignItems: large ? "center" : undefined,
-        justifyContent:"flex-end", paddingBottom: large ? 24 : 48,
-        opacity:v?1:0, transform:v?"translateY(0)":"translateY(24px)",
-        transition:"all 0.8s cubic-bezier(0.22,1,0.36,1)",
-      }}>
-        <div>
-        {/* Tag */}
-        <div style={{ marginBottom:20 }}>
-          <Badge color={C.violet}>Plateforme de mise en relation</Badge>
-        </div>
-
-        {/* ── Le titre principal de la page ─────────────────────────────
-            « Le bon pro, au bon moment. » était le H1. C'est un bon slogan
-            et un mauvais titre : il ne dit ni le métier, ni le service, ni
-            pour qui. Google n'y lisait qu'un nom de marque, et le site ne
-            ressortait que sur des recherches contenant « alane ».
-
-            Le H1 dit maintenant ce qu'on vient chercher ; le slogan reste,
-            juste en dessous, à la place qui est la sienne. */}
-        <h1 style={{
-          color:C.text, fontSize: large ? 48 : 32, fontWeight:800,
-          margin:"0 0 12px", lineHeight:1.15,
-          fontFamily:font.display, letterSpacing:-0.5,
-        }}>
-          Trouvez un <span style={{
-            background:`linear-gradient(135deg, ${C.violet}, ${C.violetLight})`,
-            WebkitBackgroundClip:"text", WebkitTextFillColor:"transparent",
-          }}>prestataire indépendant</span> pour votre entreprise ou chez vous
-        </h1>
-
-        <p style={{ color:C.accentGold, fontSize: large ? 19 : 15, fontWeight:700, margin:"0 0 14px", fontFamily:font.display }}>
-          Le bon pro, au bon moment.
-        </p>
-
+  // Sur téléphone, le bouton « Commencer » n'apparaissait qu'après défilement :
+  // le titre, le slogan, le paragraphe et les pastilles remplissaient tout le
+  // premier écran (retour du 05/12/2026). La présentation passe donc SOUS le
+  // bouton sur téléphone ; sur ordinateur, elle reste à gauche du titre.
+  const presentation = (
+    <>
         <p style={{ color:C.textSub, fontSize: large ? 16 : 14, lineHeight:1.7, marginBottom: large ? 28 : 44, maxWidth: large ? 560 : 340 }}>
           ALANE est la plateforme française qui met en relation les entreprises et les particuliers avec des
           prestataires indépendants vérifiés, pour des prestations ponctuelles ou récurrentes partout en France.
@@ -245,6 +190,70 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
           ))}
         </div>
 
+    </>
+  );
+  return (
+    <div style={{
+      minHeight:"100%",
+      background: `linear-gradient(160deg, #050E20 0%, #0A1628 40%, #162547 70%, #1E3A7B 100%)`,
+      display:"flex", flexDirection:"column",
+      padding: large ? "0 48px 64px" : "0 28px 48px",
+      position:"relative", overflow:"hidden",
+    }}>
+      <div style={{ width:"100%", maxWidth: large ? 1120 : "none", margin:"0 auto", position:"relative" }}>
+      {/* Ambient glow effects */}
+      <div style={{ position:"absolute", top:-160, right:-160, width:420, height:420, borderRadius:"50%", background:`radial-gradient(circle, rgba(124,111,224,0.25) 0%, transparent 65%)`, pointerEvents:"none" }} />
+      <div style={{ position:"absolute", bottom:-100, left:-100, width:320, height:320, borderRadius:"50%", background:`radial-gradient(circle, rgba(30,58,123,0.4) 0%, transparent 65%)`, pointerEvents:"none" }} />
+      <div style={{ position:"absolute", top:"40%", left:"50%", transform:"translate(-50%,-50%)", width:500, height:500, borderRadius:"50%", background:`radial-gradient(circle, rgba(124,111,224,0.10) 0%, transparent 60%)`, pointerEvents:"none" }} />
+
+      {/* Le premier écran garde sa hauteur : les explications viennent dessous,
+          au défilement (02/11/2026). */}
+      <div style={{ minHeight: large ? "auto" : "100svh", display:"flex", flexDirection:"column" }}>
+      {/* Logo aligné à gauche */}
+      <div style={{ paddingTop: large ? 40 : 36, marginBottom: large ? 48 : 28 }}>
+        <div onClick={onNext} style={{ cursor:"pointer", display:"inline-flex" }}>
+          <ALANELogo size="lg" />
+        </div>
+      </div>
+
+      {/* Hero content */}
+      <div style={{
+        flex:1, display: large ? "grid" : "flex", flexDirection:"column",
+        gridTemplateColumns: large ? "1.3fr 1fr" : undefined, gap: large ? 56 : undefined, alignItems: large ? "center" : undefined,
+        justifyContent:"flex-end", paddingBottom: large ? 24 : 48,
+        opacity:v?1:0, transform:v?"translateY(0)":"translateY(24px)",
+        transition:"all 0.8s cubic-bezier(0.22,1,0.36,1)",
+      }}>
+        <div>
+        {/* Tag */}
+        <div style={{ marginBottom:20 }}>
+          <Badge color={C.violet}>Plateforme de mise en relation</Badge>
+        </div>
+
+        {/* ── Le titre principal de la page ─────────────────────────────
+            « Le bon pro, au bon moment. » était le H1. C'est un bon slogan
+            et un mauvais titre : il ne dit ni le métier, ni le service, ni
+            pour qui. Google n'y lisait qu'un nom de marque, et le site ne
+            ressortait que sur des recherches contenant « alane ».
+
+            Le H1 dit maintenant ce qu'on vient chercher ; le slogan reste,
+            juste en dessous, à la place qui est la sienne. */}
+        <h1 style={{
+          color:C.text, fontSize: large ? 48 : 32, fontWeight:800,
+          margin:"0 0 12px", lineHeight:1.15,
+          fontFamily:font.display, letterSpacing:-0.5,
+        }}>
+          Trouvez un <span style={{
+            background:`linear-gradient(135deg, ${C.violet}, ${C.violetLight})`,
+            WebkitBackgroundClip:"text", WebkitTextFillColor:"transparent",
+          }}>prestataire indépendant</span> pour votre entreprise et chez vous
+        </h1>
+
+        <p style={{ color:C.accentGold, fontSize: large ? 19 : 15, fontWeight:700, margin:"0 0 14px", fontFamily:font.display }}>
+          Le bon pro, au bon moment.
+        </p>
+
+        {large && presentation}
         </div>
         {/* Sur ordinateur : l'offre et le bouton dans une carte, à droite du titre. */}
         <div style={large ? { background:"rgba(255,255,255,0.04)", border:`1px solid ${C.border}`, borderRadius:r + 8, padding:"28px 26px" } : undefined}>
@@ -288,6 +297,7 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
           </a>
         </p>
         </div>
+        {!large && <div style={{ marginTop:28 }}>{presentation}</div>}
       </div>
       </div>
       <SectionsAccueil onCommencer={onNext} onFaq={onFaq} onContact={onContact} large={large} />
