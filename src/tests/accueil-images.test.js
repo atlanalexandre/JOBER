@@ -38,3 +38,11 @@ describe("vignettes des secteurs", () => {
     }
   });
 });
+
+describe("vocabulaire de la page de secours", () => {
+  // « Extras » est le mot de l'intérim et de l'emploi d'appoint : un vocabulaire
+  // d'employeur, à éviter depuis la directive plateformes (05/12/2026).
+  it("ne parle pas d'« extras »", () => {
+    expect(indexHtml).not.toMatch(/\bextras?\b/i);
+  });
+});
