@@ -160,7 +160,7 @@ export function CarrouselAccueil({ large }) {
   const nom = LIBELLES_SECTEURS[id] || SECTORS.find(x => x.id === id)?.label;
   const metier = (EXEMPLES_SECTEURS[id] || [])[0];
   return (
-    <div style={{ marginBottom: large ? 30 : 24 }}>
+    <div style={{ marginBottom: large ? 30 : 24, maxWidth: large ? undefined : 560, marginLeft:"auto", marginRight:"auto" }}>
       <div role="img" aria-label={`${nom}${metier ? ` : ${metier}` : ""}`} style={{
         position:"relative", overflow:"hidden", borderRadius:r + 8, aspectRatio: large ? "16 / 9" : "4 / 3",
         border:"1px solid rgba(255,255,255,0.12)", background:"#0A1628", boxShadow:"0 20px 50px rgba(0,0,0,0.35)",
