@@ -15,7 +15,7 @@ import { Badge, Btn, ToastContainer, ConfirmModal, PromptModal, showConfirm, fet
 import { AuthScreen } from "./components/auth.jsx";
 import { BackofficeLogin, BackofficeDashboard } from "./components/backoffice.jsx";
 import { MissionPendingScreen, StripePaymentScreen, CancellationScreen, setUseProviders } from "./components/payment.jsx";
-import { SectionsAccueil, CasesRoles } from "./components/accueil-sections.jsx";
+import { SectionsAccueil, CasesRoles, MosaiqueAccueil } from "./components/accueil-sections.jsx";
 import { defilerVers } from "./lib/defiler.js";
 import { useEcranLarge } from "./lib/ecran-large.js";
 import { PrestaOnboarding, PrestaProfileEditScreen, PrestaDashboard, MicroEntrepriseScreen, InviterClientsScreen } from "./components/presta-screens.jsx";
@@ -190,6 +190,7 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
           ))}
         </div>
 
+        {large && <MosaiqueAccueil large />}
     </>
   );
   return (
@@ -280,6 +281,8 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
         <p style={{ color:C.textMuted, fontSize:12, textAlign:"center", marginTop:14, letterSpacing:0.3 }}>
           Gratuit · Sans engagement · Résultats immédiats
         </p>
+        {/* Téléphone : les photos juste sous le bouton, qui reste ainsi dans le premier écran. */}
+        {!large && <div style={{ marginTop:18 }}><MosaiqueAccueil large={false} /></div>}
         <CasesRoles large={large} />
         <p style={{ textAlign:"center", marginTop:10 }}>
           <a href="#decouvrir" onClick={(e)=>{ e.preventDefault(); defilerVers("decouvrir"); }}
