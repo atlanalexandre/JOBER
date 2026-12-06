@@ -1,0 +1,68 @@
+// Page d'accueil « plus conviviale » (05/12/2026) : le titre dit « et chez
+// vous », et chaque écran montré par la démonstration existe bien dans
+// public/ — une image manquante laisserait un cadre de téléphone vide.
+import { describe, it, expect } from "vitest";
+import { readFileSync, existsSync } from "node:fs";
+
+const lire = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+const app = lire("../App.jsx");
+const sections = lire("../components/accueil-sections.jsx");
+const indexHtml = lire("../../index.html");
+
+describe("page d'accueil", () => {
+  it("titre : pour votre entreprise ET chez vous, dans l'application comme dans la page de secours", () => {
+    expect(app).toContain("pour votre entreprise et chez vous");
+    expect(indexHtml).toContain("pour votre entreprise et chez vous");
+    expect(app + indexHtml).not.toContain("entreprise ou chez vous");
+  });
+
+  it("chaque image de la démonstration existe dans public/", () => {
+    const images = [...sections.matchAll(/image:"(\/accueil\/[^"]+)"/g)].map(m => m[1]);
+    expect(images).toHaveLength(3);
+    for (const i of images) expect(existsSync(new URL(`../../public${i}`, import.meta.url)), i).toBe(true);
+  });
+
+  it("sur téléphone, la présentation passe sous le bouton « Commencer »", () => {
+    expect(app).toMatch(/\{large && presentation\}/);
+    expect(app).toMatch(/\{!large && <div[^>]*>\{presentation\}<\/div>\}/);
+  });
+});
+
+describe("vignettes des secteurs", () => {
+  it("chaque exemple de métier existe bien dans le catalogue de son secteur", async () => {
+    const { EXEMPLES_SECTEURS } = await import("../constants/accueil.js");
+    const { METIERS, SECTORS } = await import("../constants/data.js");
+    for (const s of SECTORS) {
+      expect(EXEMPLES_SECTEURS[s.id], s.id).toHaveLength(3);
+      for (const m of EXEMPLES_SECTEURS[s.id]) expect(METIERS[s.id], `${s.id} : ${m}`).toContain(m);
+    }
+  });
+});
+
+describe("vocabulaire de la page de secours", () => {
+  // « Extras » est le mot de l'intérim et de l'emploi d'appoint : un vocabulaire
+  // d'employeur, à éviter depuis la directive plateformes (05/12/2026).
+  it("ne parle pas d'« extras »", () => {
+    expect(indexHtml).not.toMatch(/\bextras?\b/i);
+  });
+});
+
+describe("photos des secteurs", () => {
+  it("chaque photo existe, et la mention « Images d'illustration » les accompagne", () => {
+    const photos = [...sections.matchAll(/src:"(\/accueil\/secteur-[^"]+)"/g)].map(m => m[1]);
+    expect(photos).toHaveLength(7);
+    for (const f of photos) expect(existsSync(new URL(`../../public${f}`, import.meta.url)), f).toBe(true);
+    expect(sections).toContain("Images d'illustration.");
+  });
+});
+
+describe("haut de page et libellés (05/12/2026)", () => {
+  it("la mosaïque de photos est en haut de la page, sur ordinateur comme sur téléphone", () => {
+    expect(app).toContain("{!large && <div style={{ marginTop:18 }}><MosaiqueAccueil large={false} /></div>}");
+    expect(app).toContain("{large && <MosaiqueAccueil large />}");
+  });
+  it("« Divers » et « Commercial » sont nommés pour le visiteur", () => {
+    expect(sections).toContain('commercial:"Commerce et vente"');
+    expect(sections).toContain('divers:"Sécurité, accueil et services"');
+  });
+});
