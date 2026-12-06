@@ -190,7 +190,6 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
           ))}
         </div>
 
-        {large && <CarrouselAccueil large />}
     </>
   );
   return (
@@ -258,6 +257,9 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
         </div>
         {/* Sur ordinateur : l'offre et le bouton dans une carte, à droite du titre. */}
         <div style={large ? { background:"rgba(255,255,255,0.04)", border:`1px solid ${C.border}`, borderRadius:r + 8, padding:"28px 26px" } : undefined}>
+        {/* Ordinateur : la photo en tête de la carte, à droite, pour que tout le
+            haut de page tienne dans le premier écran (05/12/2026). */}
+        {large && <CarrouselAccueil large />}
         {offerActive && (
           <div style={{
             background:"linear-gradient(135deg, rgba(16,217,143,0.12), rgba(16,217,143,0.06))",

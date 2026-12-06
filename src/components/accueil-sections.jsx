@@ -139,14 +139,14 @@ function DemoApplication({ large }) {
 }
 
 // ── Des visages dès le haut de la page (05/12/2026) ──
-// Une grande photo qui change seule toutes les 2 secondes, avec le secteur et
+// Une grande photo qui change seule toutes les 3 secondes, avec le secteur et
 // un métier écrits dessus (proposition B choisie par Alexandre ; la mosaïque
 // de trois petites photos faisait « bricolé » et coupait les têtes). Sous le
-// titre sur ordinateur, sous le bouton sur téléphone — pour que « Commencer »
+// bouton à droite sur ordinateur, sous le bouton sur téléphone — pour que « Commencer »
 // reste dans le premier écran. Arrêtée pour qui réduit les animations ; un
 // point sous la photo permet de choisir.
 const ORDRE_CARROUSEL = ["hotellerie", "restauration", "proprete", "logistique", "distribution", "commercial", "divers"];
-const DUREE_PHOTO_MS = 2000;
+const DUREE_PHOTO_MS = 3000;
 
 export function CarrouselAccueil({ large }) {
   const [active, setActive] = useState(0);
@@ -160,7 +160,7 @@ export function CarrouselAccueil({ large }) {
   const nom = LIBELLES_SECTEURS[id] || SECTORS.find(x => x.id === id)?.label;
   const metier = (EXEMPLES_SECTEURS[id] || [])[0];
   return (
-    <div style={{ marginBottom: large ? 30 : 24, maxWidth: large ? undefined : 560, marginLeft:"auto", marginRight:"auto" }}>
+    <div style={{ marginBottom: large ? 20 : 24, maxWidth: large ? undefined : 560, marginLeft:"auto", marginRight:"auto" }}>
       <div role="img" aria-label={`${nom}${metier ? ` : ${metier}` : ""}`} style={{
         position:"relative", overflow:"hidden", borderRadius:r + 8, aspectRatio: large ? "16 / 9" : "4 / 3",
         border:"1px solid rgba(255,255,255,0.12)", background:"#0A1628", boxShadow:"0 20px 50px rgba(0,0,0,0.35)",

@@ -68,8 +68,8 @@ describe("haut de page et libellés (05/12/2026)", () => {
 });
 
 describe("carrousel du haut de page", () => {
-  it("change de photo toutes les 2 secondes, sur les 7 secteurs", () => {
-    expect(sections).toContain("const DUREE_PHOTO_MS = 2000;");
+  it("change de photo toutes les 3 secondes, sur les 7 secteurs", () => {
+    expect(sections).toContain("const DUREE_PHOTO_MS = 3000;");
     const ordre = sections.match(/ORDRE_CARROUSEL = \[([^\]]+)\]/)[1].split(",").map(x => x.trim().replace(/"/g, ""));
     expect(new Set(ordre).size).toBe(7);
   });
