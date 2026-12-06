@@ -150,6 +150,9 @@ function DemoApplication({ large }) {
 // les vignettes des secteurs (décision d'Alexandre du 06/12/2026).
 const ORDRE_CARROUSEL = ["hotellerie", "proprete", "distribution", "logistique", "commercial"];
 const DUREE_PHOTO_MS = 3000;
+// Le métier écrit sur la photo est celui qu'elle MONTRE : « Hôte(sse) de
+// caisse » s'affichait sur l'employée qui met des produits en rayon.
+const METIER_PHOTO = { distribution:"Employé de rayon" };
 
 export function CarrouselAccueil({ large }) {
   const [active, setActive] = useState(0);
@@ -161,7 +164,7 @@ export function CarrouselAccueil({ large }) {
   }, [pause]);
   const id = ORDRE_CARROUSEL[active];
   const nom = LIBELLES_SECTEURS[id] || SECTORS.find(x => x.id === id)?.label;
-  const metier = (EXEMPLES_SECTEURS[id] || [])[0];
+  const metier = METIER_PHOTO[id] || (EXEMPLES_SECTEURS[id] || [])[0];
   return (
     <div style={{ marginBottom: large ? 20 : 24, maxWidth: large ? undefined : 560, marginLeft:"auto", marginRight:"auto" }}>
       <div role="img" aria-label={`${nom}${metier ? ` : ${metier}` : ""}`} style={{

@@ -76,3 +76,11 @@ describe("carrousel du haut de page", () => {
     expect(ordre).not.toContain("divers");
   });
 });
+
+describe("étiquette de la grande photo", () => {
+  it("le métier écrit sur la photo de grande distribution est celui qu'elle montre, et il existe au catalogue", async () => {
+    expect(sections).toContain('const METIER_PHOTO = { distribution:"Employé de rayon" };');
+    const { METIERS } = await import("../constants/data.js");
+    expect(METIERS.distribution).toContain("Employé de rayon");
+  });
+});
