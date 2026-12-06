@@ -48,21 +48,29 @@ describe("vocabulaire de la page de secours", () => {
 });
 
 describe("photos des secteurs", () => {
-  it("chaque photo existe, et la mention « Images d'illustration » les accompagne", () => {
+  it("chaque photo existe, sans mention « Images d'illustration » (retirée le 05/12/2026)", () => {
     const photos = [...sections.matchAll(/src:"(\/accueil\/secteur-[^"]+)"/g)].map(m => m[1]);
     expect(photos).toHaveLength(7);
     for (const f of photos) expect(existsSync(new URL(`../../public${f}`, import.meta.url)), f).toBe(true);
-    expect(sections).toContain("Images d'illustration.");
+    expect(sections).not.toContain("Images d'illustration.");
   });
 });
 
 describe("haut de page et libellés (05/12/2026)", () => {
-  it("la mosaïque de photos est en haut de la page, sur ordinateur comme sur téléphone", () => {
-    expect(app).toContain("{!large && <div style={{ marginTop:18 }}><MosaiqueAccueil large={false} /></div>}");
-    expect(app).toContain("{large && <MosaiqueAccueil large />}");
+  it("le carrousel de photos est en haut de la page, sur ordinateur comme sur téléphone", () => {
+    expect(app).toContain("{!large && <div style={{ marginTop:18 }}><CarrouselAccueil large={false} /></div>}");
+    expect(app).toContain("{large && <CarrouselAccueil large />}");
   });
   it("« Divers » et « Commercial » sont nommés pour le visiteur", () => {
     expect(sections).toContain('commercial:"Commerce et vente"');
     expect(sections).toContain('divers:"Sécurité, accueil et services"');
+  });
+});
+
+describe("carrousel du haut de page", () => {
+  it("change de photo toutes les 3 secondes, sur les 7 secteurs", () => {
+    expect(sections).toContain("const DUREE_PHOTO_MS = 3000;");
+    const ordre = sections.match(/ORDRE_CARROUSEL = \[([^\]]+)\]/)[1].split(",").map(x => x.trim().replace(/"/g, ""));
+    expect(new Set(ordre).size).toBe(7);
   });
 });
