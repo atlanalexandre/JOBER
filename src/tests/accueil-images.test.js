@@ -68,9 +68,11 @@ describe("haut de page et libellés (05/12/2026)", () => {
 });
 
 describe("carrousel du haut de page", () => {
-  it("change de photo toutes les 3 secondes, sur les 7 secteurs", () => {
+  it("change de photo toutes les 3 secondes, en commençant par les plus naturelles, sans le serveur ni l'agent de sécurité", () => {
     expect(sections).toContain("const DUREE_PHOTO_MS = 3000;");
     const ordre = sections.match(/ORDRE_CARROUSEL = \[([^\]]+)\]/)[1].split(",").map(x => x.trim().replace(/"/g, ""));
-    expect(new Set(ordre).size).toBe(7);
+    expect(ordre.slice(0, 3)).toEqual(["hotellerie", "proprete", "distribution"]);
+    expect(ordre).not.toContain("restauration");
+    expect(ordre).not.toContain("divers");
   });
 });

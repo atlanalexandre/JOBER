@@ -145,7 +145,10 @@ function DemoApplication({ large }) {
 // bouton à droite sur ordinateur, sous le bouton sur téléphone — pour que « Commencer »
 // reste dans le premier écran. Arrêtée pour qui réduit les animations ; un
 // point sous la photo permet de choisir.
-const ORDRE_CARROUSEL = ["hotellerie", "restauration", "proprete", "logistique", "distribution", "commercial", "divers"];
+// Les photos les plus naturelles d'abord ; le serveur et l'agent de sécurité,
+// trop « photo de catalogue » en grand, n'y figurent pas — ils restent dans
+// les vignettes des secteurs (décision d'Alexandre du 06/12/2026).
+const ORDRE_CARROUSEL = ["hotellerie", "proprete", "distribution", "logistique", "commercial"];
 const DUREE_PHOTO_MS = 3000;
 
 export function CarrouselAccueil({ large }) {
