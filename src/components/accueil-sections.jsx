@@ -145,8 +145,14 @@ function DemoApplication({ large }) {
 // bouton à droite sur ordinateur, sous le bouton sur téléphone — pour que « Commencer »
 // reste dans le premier écran. Arrêtée pour qui réduit les animations ; un
 // point sous la photo permet de choisir.
-const ORDRE_CARROUSEL = ["hotellerie", "restauration", "proprete", "logistique", "distribution", "commercial", "divers"];
+// Les photos les plus naturelles d'abord ; le serveur et l'agent de sécurité,
+// trop « photo de catalogue » en grand, n'y figurent pas — ils restent dans
+// les vignettes des secteurs (décision d'Alexandre du 06/12/2026).
+const ORDRE_CARROUSEL = ["hotellerie", "proprete", "distribution", "logistique", "commercial"];
 const DUREE_PHOTO_MS = 3000;
+// Le métier écrit sur la photo est celui qu'elle MONTRE : « Hôte(sse) de
+// caisse » s'affichait sur l'employée qui met des produits en rayon.
+const METIER_PHOTO = { distribution:"Employé de rayon" };
 
 export function CarrouselAccueil({ large }) {
   const [active, setActive] = useState(0);
@@ -158,7 +164,7 @@ export function CarrouselAccueil({ large }) {
   }, [pause]);
   const id = ORDRE_CARROUSEL[active];
   const nom = LIBELLES_SECTEURS[id] || SECTORS.find(x => x.id === id)?.label;
-  const metier = (EXEMPLES_SECTEURS[id] || [])[0];
+  const metier = METIER_PHOTO[id] || (EXEMPLES_SECTEURS[id] || [])[0];
   return (
     <div style={{ marginBottom: large ? 20 : 24, maxWidth: large ? undefined : 560, marginLeft:"auto", marginRight:"auto" }}>
       <div role="img" aria-label={`${nom}${metier ? ` : ${metier}` : ""}`} style={{
