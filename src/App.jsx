@@ -15,7 +15,7 @@ import { Badge, Btn, ToastContainer, ConfirmModal, PromptModal, showConfirm, fet
 import { AuthScreen } from "./components/auth.jsx";
 import { BackofficeLogin, BackofficeDashboard } from "./components/backoffice.jsx";
 import { MissionPendingScreen, StripePaymentScreen, CancellationScreen, setUseProviders } from "./components/payment.jsx";
-import { SectionsAccueil, CasesRoles, MosaiqueAccueil } from "./components/accueil-sections.jsx";
+import { SectionsAccueil, CasesRoles, CarrouselAccueil } from "./components/accueil-sections.jsx";
 import { defilerVers } from "./lib/defiler.js";
 import { useEcranLarge } from "./lib/ecran-large.js";
 import { PrestaOnboarding, PrestaProfileEditScreen, PrestaDashboard, MicroEntrepriseScreen, InviterClientsScreen } from "./components/presta-screens.jsx";
@@ -190,7 +190,6 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
           ))}
         </div>
 
-        {large && <MosaiqueAccueil large />}
     </>
   );
   return (
@@ -258,6 +257,9 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
         </div>
         {/* Sur ordinateur : l'offre et le bouton dans une carte, à droite du titre. */}
         <div style={large ? { background:"rgba(255,255,255,0.04)", border:`1px solid ${C.border}`, borderRadius:r + 8, padding:"28px 26px" } : undefined}>
+        {/* Ordinateur : la photo en tête de la carte, à droite, pour que tout le
+            haut de page tienne dans le premier écran (05/12/2026). */}
+        {large && <CarrouselAccueil large />}
         {offerActive && (
           <div style={{
             background:"linear-gradient(135deg, rgba(16,217,143,0.12), rgba(16,217,143,0.06))",
@@ -282,7 +284,7 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
           Gratuit · Sans engagement · Résultats immédiats
         </p>
         {/* Téléphone : les photos juste sous le bouton, qui reste ainsi dans le premier écran. */}
-        {!large && <div style={{ marginTop:18 }}><MosaiqueAccueil large={false} /></div>}
+        {!large && <div style={{ marginTop:18 }}><CarrouselAccueil large={false} /></div>}
         <CasesRoles large={large} />
         <p style={{ textAlign:"center", marginTop:10 }}>
           <a href="#decouvrir" onClick={(e)=>{ e.preventDefault(); defilerVers("decouvrir"); }}
