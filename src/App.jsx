@@ -199,7 +199,14 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
       display:"flex", flexDirection:"column",
       padding: large ? "0 48px 64px" : "0 28px 48px",
       position:"relative", overflow:"hidden",
-    }}>
+    }}
+      // Ce cadre est masqué (overflow hidden) : personne ne doit pouvoir le
+      // faire défiler. Un défilement automatique le décalait pourtant parfois
+      // (41 px à gauche, 52 px en haut : recette du 07/12/2026), et le texte
+      // collait au bord — le défaut du 09/11/2026 par un autre chemin. Il se
+      // remet en place dès qu'il bouge.
+      onScroll={(e) => { const c = e.currentTarget; if (c.scrollLeft || c.scrollTop) { c.scrollLeft = 0; c.scrollTop = 0; } }}
+    >
       <div style={{ width:"100%", maxWidth: large ? 1120 : "none", margin:"0 auto", position:"relative" }}>
       {/* Ambient glow effects */}
       <div style={{ position:"absolute", top:-160, right:-160, width:420, height:420, borderRadius:"50%", background:`radial-gradient(circle, rgba(124,111,224,0.25) 0%, transparent 65%)`, pointerEvents:"none" }} />

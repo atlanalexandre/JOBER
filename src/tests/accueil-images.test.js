@@ -74,3 +74,11 @@ describe("carrousel du haut de page", () => {
     expect(new Set(ordre).size).toBe(7);
   });
 });
+
+describe("cadre principal de l'accueil", () => {
+  // Recette du 07/12/2026 : le cadre masqué de l'accueil se retrouvait parfois
+  // défilé (41 px à gauche, 52 px en haut) et le texte collait au bord.
+  it("se remet en place dès qu'un défilement le décale", () => {
+    expect(app).toContain("onScroll={(e) => { const c = e.currentTarget; if (c.scrollLeft || c.scrollTop) { c.scrollLeft = 0; c.scrollTop = 0; } }}");
+  });
+});
