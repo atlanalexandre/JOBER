@@ -328,6 +328,12 @@ de `.github/workflows/veille.yml`, jugée inutile par Alexandre. Elle relit en p
 changements de la veille et les chemins d'argent, rejoue la recette complète (`e2e/`), corrige
 ce qu'elle trouve — une pull request par sujet — et envoie un résumé à Alexandre.
 
+**Chaque jour**, elle fait aussi une veille de la législation des plateformes (demande d'Alexandre du
+11/12/2026) : précompte des cotisations URSSAF par les plateformes, directive européenne sur le travail
+via plateforme et sa transposition, obligations déclaratives (art. 242 bis CGI, DAC7), droit de la
+consommation. Sources officielles citées ; « rien de nouveau » en une ligne sinon. Elle ne modifie ni les
+CGPS ni le code pour une loi sans l'accord d'Alexandre.
+
 **Le jeudi**, elle prépare aussi la publication LinkedIn de la semaine (décision d'Alexandre du
 15/10/2026) : image et texte prêts à coller, envoyés avec le résumé. Alexandre la publie lui-même.
 Mode d'emploi, règles de contenu et calendrier : [marketing/linkedin/README.md](marketing/linkedin/README.md).
