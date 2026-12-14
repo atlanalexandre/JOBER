@@ -1273,9 +1273,9 @@ function BOComptes() {
                             <button key={plan} onClick={() => choisir("plan", plan)} style={bouton(choix.plan === plan, couleur)}>{label}</button>
                           ))}
                         </div>
-                        <div style={{ display:"flex", gap:6, marginBottom:8 }}>
+                        <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:8 }}>
                           {[1, 3, 6, 12].map(m => (
-                            <button key={m} onClick={() => choisir("mois", m)} style={bouton(choix.mois === m, "#A99EF5")}>{m} mois</button>
+                            <button key={m} onClick={() => choisir("mois", m)} style={{ ...bouton(choix.mois === m, "#A99EF5"), flex:"1 0 60px", whiteSpace:"nowrap" }}>{m} mois</button>
                           ))}
                         </div>
                         <button disabled={offreEnvoi === p.id} onClick={offrir} style={{ width:"100%", padding:"8px 10px", borderRadius:8, border:"none", background:"#7C6FE0", color:"#fff", fontWeight:800, fontSize:12, cursor: offreEnvoi === p.id ? "default" : "pointer", fontFamily:"inherit", opacity: offreEnvoi === p.id ? 0.6 : 1 }}>
