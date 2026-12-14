@@ -707,6 +707,50 @@ export function metiersDuProfil(p) {
   return entrees;
 }
 
+/**
+ * Les taux horaires NETS d'un prestataire (ce qu'il encaisse), pour le secteur
+ * et le métier filtrés — « tous » par défaut (back-office, 14/12/2026).
+ *
+ * Chaque entrée de `metiers_list` porte son propre `tarifNet` : une femme de
+ * chambre à 13 €/h peut être aussi plongeuse à 11 €/h. Filtrer sur
+ * `tarif_net` seul, qui n'est que celui du premier métier, ferait sortir ou
+ * entrer quelqu'un sur le prix d'un autre métier. `tarif_net` ne sert que pour
+ * le métier principal absent de la liste (profils anciens).
+ */
+export function tarifsDuProfil(p, { secteur = "all", metier = "all" } = {}) {
+  const entrees = (Array.isArray(p?.metiers_list) ? p.metiers_list : [])
+    .filter(m => m && typeof m === "object")
+    .map(m => ({ secteur: m.sector || m.secteur || null, metier: m.metier || null, tarif: Number(m.tarifNet ?? m.tarif_net) }));
+  const principal = p?.metier || p?.jobTitle || null;
+  if ((principal || p?.secteur) && !entrees.some(e => e.metier && e.metier === principal)) {
+    entrees.push({ secteur: p?.secteur || p?.sector || null, metier: principal, tarif: Number(p?.tarif_net) });
+  }
+  return entrees
+    .filter(e => (secteur === "all" || e.secteur === secteur) && (metier === "all" || e.metier === metier))
+    .map(e => e.tarif)
+    .filter(t => Number.isFinite(t) && t > 0);
+}
+
+/** Lit un montant saisi (« 12,5 », « 14 », vide) : un nombre, ou null si vide ou illisible. */
+export function lireMontantSaisi(v) {
+  const t = String(v ?? "").trim().replace(",", ".");
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Le prestataire a-t-il, pour le secteur et le métier filtrés, un taux horaire
+ * net compris entre `min` et `max` (bornes incluses, chacune facultative) ?
+ * Sans borne, tout le monde passe ; avec une borne, un compte sans taux pour
+ * ce métier — un client, notamment — ne passe pas.
+ */
+export function tarifDansFourchette(p, min, max, filtres = {}) {
+  const bas = lireMontantSaisi(min), haut = lireMontantSaisi(max);
+  if (bas === null && haut === null) return true;
+  return tarifsDuProfil(p, filtres).some(t => (bas === null || t >= bas) && (haut === null || t <= haut));
+}
+
 /** Regrouper « Paris », « paris » et « PARIS » sous une seule entrée. */
 export function cleVille(v) { return normaliserTexte(v); }
 

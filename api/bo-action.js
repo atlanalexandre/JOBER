@@ -9,6 +9,7 @@ import { qualificationsPour, metiersDeclares } from "./_qualifications.js";
 import { manquesCv, metiersSansExperience } from "./_cv.js";
 import { verificationPour, etatExpiration, VALIDITE_DOCUMENTS, docsRequisPour, DELAI_REGULARISATION, etatRegularisation, libelleDoc, piecesAvantOuverture } from "./_documents.js";
 import { lireTout } from "./_lignes.js";
+import { finAbonnementOffert } from "./_abonnement.js";
 import { bornesMois, ligneJournal } from "./_journal_comptable.js";
 import { chiffresPilotage } from "./_pilotage.js";
 import { empreintes, filtreListeNoire, ligneListeNoire, ensemblesListeNoire, correspond, inscrireListeNoire, lireUtilisateurs, dansLaConservation } from "./_liste_noire.js";
@@ -125,6 +126,17 @@ export function champsModifierProfil(payload) {
       const t = texte(v);
       if (t && !["particulier", "professionnel"].includes(t)) return { erreur: "Type de compte inconnu." };
       meta.type_compte = t;
+    }
+    // La date de fin d'abonnement s'écrivait dans les seules métadonnées, alors
+    // que l'échéance se lit dans `profiles` (api/_abonnement.js) : saisie ici,
+    // elle ne mettait fin à rien (relevé le 14/12/2026).
+    else if (k === "subscription_end_date") {
+      const t = texte(v);
+      if (t && !(/^\d{4}-\d{2}-\d{2}$/.test(t) && !Number.isNaN(Date.parse(`${t}T00:00:00Z`)))) {
+        return { erreur: "Date de fin d'abonnement invalide (attendu : AAAA-MM-JJ)." };
+      }
+      profil.subscription_end_date = t;
+      meta.subscription_end_date = t;
     }
     else if (k === "bio" || k === "frequence_besoins") meta[k] = texte(v);
     else if (k === "volume_horaire") {
@@ -1306,6 +1318,55 @@ ${cvIncomplet ? `
       await notifier({ user_id:profileId, type:"system", title:`Abonnement mis à jour → ${planLabel}`, body:end_date?`Votre abonnement ${planLabel} est actif jusqu'au ${new Date(end_date).toLocaleDateString("fr-FR")}.`:`Votre abonnement a été mis à jour vers ${planLabel}.`}, SUPABASE_URL, headers).catch(e => console.error("[bo-action/set_subscription] échec ignoré :", e?.message));
       await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method:"POST", headers:{...headers,"Prefer":"return=minimal"}, body: JSON.stringify({ action:"set_subscription", target_id:profileId, details:{ plan, end_date } }) }).catch(e => console.error("[bo-action/set_subscription] échec ignoré :", e?.message));
       return res.status(200).json({ success: true });
+    }
+
+    // Offrir un abonnement à un prestataire (14/12/2026) : un plan payant ET une
+    // date de fin, sans prélèvement. La règle est dans api/_abonnement.js.
+    if (action === "offrir_abonnement") {
+      if (!isUuidId(profileId)) return res.status(400).json({ error: "profileId invalide" });
+      const { plan, mois } = body;
+      const lu = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${profileId}`
+        + "&select=role,plan_abonnement,subscription_end_date,stripe_subscription_id&limit=1", { headers });
+      if (!lu.ok) {
+        console.error("[bo-action/offrir_abonnement] lecture du profil refusée :", lu.status);
+        return res.status(500).json({ error: "Le profil n'a pas pu être lu. Rien n'a été offert." });
+      }
+      const [profil] = await lu.json();
+      const calcul = finAbonnementOffert(profil, plan, Number(mois));
+      if (calcul.erreur) return res.status(400).json({ error: calcul.erreur });
+      const fin = calcul.fin;
+      if (!await ecrireVerifie(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${profileId}`,
+        { plan_abonnement: plan, subscription_end_date: fin, trial_exhausted: false }, headers, "bo-action/offrir_abonnement")) {
+        return res.status(500).json({ error: "L'abonnement n'a pas pu être enregistré. Rien n'a été offert." });
+      }
+      // La copie des métadonnées : c'est elle que lit l'écran « Mon abonnement ».
+      let email = null;
+      const u = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${profileId}`, { headers })
+        .catch(e => { console.error("[bo-action/offrir_abonnement] lecture du compte impossible :", e?.message); return null; });
+      if (u?.ok) {
+        const compte = await u.json();
+        email = compte.email || null;
+        const copie = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${profileId}`, { method: "PUT", headers,
+          body: JSON.stringify({ user_metadata: { ...(compte.user_metadata || {}), plan_abonnement: plan, subscription_end_date: fin } }) })
+          .catch(e => { console.error("[bo-action/offrir_abonnement] copie user_metadata impossible :", e?.message); return null; });
+        if (!copie?.ok) console.error(`[bo-action/offrir_abonnement] copie user_metadata de ${profileId} non mise à jour (${copie?.status}) — l'écran « Mon abonnement » peut afficher l'ancien plan.`);
+      } else {
+        console.error(`[bo-action/offrir_abonnement] compte ${profileId} illisible (${u?.status}) : ni copie des métadonnées ni e-mail.`);
+      }
+      const formule = plan === "elite" ? "Elite" : "Premium";
+      const jusquau = new Date(`${fin}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" });
+      const texte = `L'équipe ALANE vous offre la formule ${formule}, jusqu'au ${jusquau} inclus. Aucun paiement ne vous sera demandé : à cette date, votre compte repassera simplement à l'offre gratuite.`;
+      await notifier({ user_id: profileId, type: "system", title: `🎁 La formule ${formule} vous est offerte`, body: texte }, SUPABASE_URL, headers)
+        .catch(e => console.error("[bo-action/offrir_abonnement] notification non envoyée :", e?.message));
+      if (email) {
+        await sendEmail({ to: email, subject: `La formule ${formule} vous est offerte`,
+          html: emailHtml(`<p>Bonjour,</p><p>${esc(texte)}</p><p>Vous pouvez le vérifier dans votre espace, rubrique « Mon abonnement ».</p><p>L'équipe ALANE</p>`) })
+          .catch(e => console.error("[bo-action/offrir_abonnement] e-mail non envoyé :", e?.message));
+      }
+      await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method:"POST", headers:{...headers,"Prefer":"return=minimal"},
+        body: JSON.stringify({ action:"offrir_abonnement", target_id:profileId, target_email:email, details:{ plan, mois:Number(mois), fin, prolonge:calcul.prolonge } }) })
+        .catch(e => console.error("[bo-action/offrir_abonnement] journal non écrit :", e?.message));
+      return res.status(200).json({ success: true, plan, fin, prolonge: calcul.prolonge });
     }
 
     if (action === "stats") {
@@ -4029,7 +4090,7 @@ ${cvIncomplet ? `
       const PROFILE_COLS = ["prenom", "nom", "status"];
       const VALID_STATUSES = ["pending", "approved", "rejected"];
       const VALID_PLANS = ["free", "premium", "elite"];
-      const META_WHITELIST = ["secteur","metier","niveau","tarif_net","langues","dispon_jours","dispon_jours_creneaux","dispo_immediat","code_postal","ville","telephone","cv","zone_km","statut_pro","experience_ans","competences","plan_abonnement","subscription_end_date"];
+      const META_WHITELIST = ["secteur","metier","niveau","tarif_net","langues","dispon_jours","dispon_jours_creneaux","dispo_immediat","code_postal","ville","telephone","cv","zone_km","statut_pro","experience_ans","competences","plan_abonnement"];
       // plan_abonnement doit être mis à jour dans les deux tables
       const BOTH_COLS = ["plan_abonnement"];
       const profileFields = {};

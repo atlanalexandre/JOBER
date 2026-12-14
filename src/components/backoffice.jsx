@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { C, font, r } from "../constants/colors.js";
-import { SECTOR_LABELS, SECTORS, LIBELLE_CONNAISSANCE, correspondRecherche, metiersDuProfil, cleVille } from "../constants/data.js";
+import { SECTOR_LABELS, SECTORS, LIBELLE_CONNAISSANCE, correspondRecherche, metiersDuProfil, cleVille, tarifsDuProfil, tarifDansFourchette, lireMontantSaisi } from "../constants/data.js";
 import { REGIONS, regionDe } from "../constants/regions.js";
 import { origineApp } from "../constants/premiere-visite.js";
 import { formatMontant, prixAnnuel } from "../constants/plans.js";
@@ -267,6 +267,11 @@ function BOComptes() {
   // = toutes les pièces déposées, au moins une à contrôler — la liste de
   // travail ; « incomplet » ; « sans_siret » = ne peut pas exercer.
   const [dossierFilter, setDossierFilter] = useState("all");
+  // Fourchette de taux horaire NET (14/12/2026) : « les femmes de chambre entre
+  // 12 et 14 €/h ». Lue sur le taux du métier filtré, pas sur le seul premier
+  // métier (tarifsDuProfil, data.js). Deux saisies libres, chacune facultative.
+  const [tarifMin, setTarifMin] = useState("");
+  const [tarifMax, setTarifMax] = useState("");
   // Ordre de la liste : du plus récent (défaut) ou par nom, A → Z.
   const [tri, setTri]                     = useState("recent");
   const [actioning, setActioning] = useState(null);
@@ -345,6 +350,9 @@ function BOComptes() {
   const [cashbackAdj, setCashbackAdj] = useState({});
   const [cashbackSaving, setCashbackSaving] = useState(null);
   const [planRepairSaving, setPlanRepairSaving] = useState(null);
+  // « Offrir un abonnement » : formule et durée choisies, par prestataire.
+  const [offre, setOffre] = useState({});
+  const [offreEnvoi, setOffreEnvoi] = useState(null);
 
   const handleVerify = async (p) => {
     setVerifying(p.id);
@@ -674,7 +682,7 @@ function BOComptes() {
 
   // Nouvelle recherche, nouveau filtre : on repart des 100 premiers.
   useEffect(() => { setNbAffiches(PAR_PAGE_COMPTES); },
-    [filter, roleFilter, search, secteurFilter, metierFilter, villeFilter, regionFilter, provenanceFilter, dossierFilter, tri]);
+    [filter, roleFilter, search, secteurFilter, metierFilter, villeFilter, regionFilter, provenanceFilter, dossierFilter, tarifMin, tarifMax, tri]);
 
   const filtered = profiles.filter(p => {
     if (filter !== "all" && p.status !== filter) return false;
@@ -687,6 +695,7 @@ function BOComptes() {
     if (regionFilter  !== "all" && (regionDe(p) || "inconnue") !== regionFilter)   return false;
     if (provenanceFilter !== "all" && (p.connu_par || "inconnue") !== provenanceFilter) return false;
     if (dossierFilter !== "all" && !correspondDossier(p, dossierFilter)) return false;
+    if (!tarifDansFourchette(p, tarifMin, tarifMax, { secteur: secteurFilter, metier: metierFilter })) return false;
 
     if (searchLow) {
       // Identité, coordonnées, localisation : comparaison littérale.
@@ -719,8 +728,16 @@ function BOComptes() {
     });
   };
 
-  const filtresActifs = secteurFilter !== "all" || metierFilter !== "all" || villeFilter !== "all" || regionFilter !== "all" || provenanceFilter !== "all" || dossierFilter !== "all";
-  const razFiltres = () => { setSecteurFilter("all"); setMetierFilter("all"); setVilleFilter("all"); setRegionFilter("all"); setProvenanceFilter("all"); setDossierFilter("all"); };
+  const filtresActifs = secteurFilter !== "all" || metierFilter !== "all" || villeFilter !== "all" || regionFilter !== "all" || provenanceFilter !== "all" || dossierFilter !== "all"
+    || lireMontantSaisi(tarifMin) !== null || lireMontantSaisi(tarifMax) !== null;
+  const razFiltres = () => { setSecteurFilter("all"); setMetierFilter("all"); setVilleFilter("all"); setRegionFilter("all"); setProvenanceFilter("all"); setDossierFilter("all"); setTarifMin(""); setTarifMax(""); };
+  // Le taux affiché sur chaque fiche : celui du métier (ou du secteur) filtré,
+  // sinon ceux de tous ses métiers — du plus bas au plus haut.
+  const tarifsAffiches = (p) => {
+    const t = [...new Set(tarifsDuProfil(p, { secteur: secteurFilter, metier: metierFilter }))].sort((a, b) => a - b);
+    if (!t.length) return null;
+    return t.length === 1 ? `${formatMontant(t[0])}/h net` : `${formatMontant(t[0])} à ${formatMontant(t[t.length - 1])}/h net`;
+  };
 
   // Combien de comptes, parmi ceux du statut affiché, à chaque état de dossier.
   const comptesDossier = Object.fromEntries(ETATS_DOSSIER.map(([id]) => [id,
@@ -926,6 +943,18 @@ function BOComptes() {
               {options.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
             </select>
           ))}
+          {roleFilter !== "client" && (
+            <div style={{ display:"flex", alignItems:"center", gap:4 }}>
+              {[["min", tarifMin, setTarifMin], ["max", tarifMax, setTarifMax]].map(([borne, valeur, setValeur]) => (
+                <input key={borne} type="text" inputMode="decimal" aria-label={`Taux horaire net ${borne === "min" ? "minimum" : "maximum"}`}
+                  placeholder={borne === "min" ? "💶 €/h min" : "€/h max"} value={valeur} onChange={e => setValeur(e.target.value)}
+                  style={{ width:92, padding:"6px 10px", borderRadius:10, fontSize:11, fontFamily:"inherit", outline:"none", boxSizing:"border-box",
+                    border:`1px solid ${lireMontantSaisi(valeur) !== null ? C.violet : "rgba(255,255,255,0.15)"}`,
+                    background: lireMontantSaisi(valeur) !== null ? `${C.violet}22` : "#0D1B3E",
+                    color: lireMontantSaisi(valeur) !== null ? C.violet : "rgba(255,255,255,0.6)" }} />
+              ))}
+            </div>
+          )}
           {filtresActifs && (
             <button onClick={razFiltres} style={{ padding:"6px 10px", borderRadius:10, border:"1px solid rgba(255,255,255,0.15)",
               background:"transparent", color:"rgba(255,255,255,0.5)", fontSize:11, cursor:"pointer", fontFamily:"inherit" }}>
@@ -976,6 +1005,11 @@ function BOComptes() {
               <div style={{ color:"rgba(255,255,255,0.6)", fontSize:10, marginTop:2 }}>
                 {p.role==="prestataire"?"👷 Prestataire":"🏢 Client"} · {new Date(p.created_at).toLocaleDateString("fr-FR")}
               </div>
+              {p.role==="prestataire" && tarifsAffiches(p) && (
+                <div style={{ color:"rgba(255,255,255,0.75)", fontSize:11, marginTop:2 }}>
+                  💶 {metierFilter !== "all" ? `${metierFilter} : ` : ""}{tarifsAffiches(p)}
+                </div>
+              )}
               {/* Accusé de réception automatique de l'inscription (api/_accuse_inscription.js) :
                   qu'Alexandre sache, sans ouvrir la base, s'il est bien parti. Les inscrits
                   d'avant le 29/09/2026 ont été marqués à la migration : ils l'avaient reçu
@@ -1202,6 +1236,57 @@ function BOComptes() {
                       </div>
                     </div>
                   )}
+                  {p.role === "prestataire" && (() => {
+                    // Offrir un abonnement (14/12/2026) : une formule payante ET une date
+                    // de fin, sans prélèvement ; le prestataire est prévenu (notification,
+                    // e-mail). Le serveur refuse s'il paie déjà chez Stripe. Voir
+                    // finAbonnementOffert (api/_abonnement.js).
+                    const choix = { plan:"premium", mois:1, ...(offre[p.id] || {}) };
+                    const choisir = (k, v) => setOffre(o => ({ ...o, [p.id]: { ...choix, [k]: v } }));
+                    const qui = [p.prenom, p.nom].filter(Boolean).join(" ") || p.email || "ce prestataire";
+                    const formule = choix.plan === "elite" ? "Elite" : "Premium";
+                    const offrir = async () => {
+                      if (!await showConfirm(`Offrir la formule ${formule} pendant ${choix.mois} mois à ${qui} ?\n\nAucun paiement ne lui sera demandé. Il en est prévenu par notification et par e-mail, et repasse à l'offre gratuite à la fin de la période.`)) return;
+                      setOffreEnvoi(p.id);
+                      try {
+                        const r = await boFetch({ action:"offrir_abonnement", profileId:p.id, plan:choix.plan, mois:choix.mois });
+                        const j = await r.json().catch(() => ({}));
+                        if (r.ok && j.success) {
+                          const fin = new Date(`${j.fin}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone:"Europe/Paris" });
+                          showToast(`🎁 ${formule} offert à ${qui} jusqu'au ${fin}${j.prolonge ? " (prolongé)" : ""}`, "success");
+                          await load();
+                        } else {
+                          showToast(j.error || `L'abonnement n'a pas pu être offert (erreur ${r.status}).`, "error");
+                        }
+                      } catch (e) {
+                        console.error("[offrir_abonnement]", e.message);
+                        showToast("L'abonnement n'a pas pu être offert : problème de connexion.", "error");
+                      }
+                      setOffreEnvoi(null);
+                    };
+                    const bouton = (actif, couleur) => ({ flex:1, padding:"7px 4px", borderRadius:8, border:`1.5px solid ${actif ? couleur : "rgba(255,255,255,0.12)"}`, background: actif ? `${couleur}22` : "transparent", color: actif ? couleur : "rgba(255,255,255,0.5)", fontWeight:700, fontSize:11, cursor:"pointer", fontFamily:"inherit" });
+                    return (
+                      <div style={{ marginTop:10, background:"rgba(124,111,224,0.07)", border:"1px solid rgba(124,111,224,0.3)", borderRadius:10, padding:"10px 12px" }}>
+                        <div style={{ color:"#A99EF5", fontWeight:700, fontSize:12, marginBottom:8 }}>🎁 Offrir un abonnement</div>
+                        <div style={{ display:"flex", gap:6, marginBottom:6 }}>
+                          {[["premium","Premium","#7C6FE0"],["elite","Elite","#F0B429"]].map(([plan, label, couleur]) => (
+                            <button key={plan} onClick={() => choisir("plan", plan)} style={bouton(choix.plan === plan, couleur)}>{label}</button>
+                          ))}
+                        </div>
+                        <div style={{ display:"flex", gap:6, marginBottom:8 }}>
+                          {[1, 3, 6, 12].map(m => (
+                            <button key={m} onClick={() => choisir("mois", m)} style={bouton(choix.mois === m, "#A99EF5")}>{m} mois</button>
+                          ))}
+                        </div>
+                        <button disabled={offreEnvoi === p.id} onClick={offrir} style={{ width:"100%", padding:"8px 10px", borderRadius:8, border:"none", background:"#7C6FE0", color:"#fff", fontWeight:800, fontSize:12, cursor: offreEnvoi === p.id ? "default" : "pointer", fontFamily:"inherit", opacity: offreEnvoi === p.id ? 0.6 : 1 }}>
+                          {offreEnvoi === p.id ? "Envoi…" : `Offrir ${formule} — ${choix.mois} mois`}
+                        </button>
+                        <div style={{ color:"rgba(255,255,255,0.5)", fontSize:10, marginTop:6, lineHeight:1.5 }}>
+                          Sans paiement. S'il a déjà la même formule offerte, elle est prolongée. Refusé s'il paie déjà un abonnement.
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {p.role === "client" && (
                     <div style={{ marginTop:10, background:"rgba(16,217,143,0.06)", border:"1px solid rgba(16,217,143,0.2)", borderRadius:10, padding:"10px 12px" }}>
                       <div style={{ color:C.success, fontWeight:700, fontSize:12, marginBottom:8 }}>💰 Cashback client</div>
