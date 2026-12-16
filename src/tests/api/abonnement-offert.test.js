@@ -36,6 +36,14 @@ describe("finAbonnementOffert", () => {
   it("refuse un prestataire déjà abonné chez Stripe : il serait prélevé quand même", () => {
     expect(finAbonnementOffert(presta({ plan_abonnement: "premium", stripe_subscription_id: "sub_1" }), "premium", 1, MIDI_14_DEC).erreur).toMatch(/Stripe/);
   });
+  it("ne raccourcit jamais une autre formule encore en cours (relecture du 16/12/2026)", () => {
+    // Elite jusqu'au 30/06 : Premium 1 mois lui retirait cinq mois et demi.
+    const elite = presta({ plan_abonnement: "elite", subscription_end_date: "2027-06-30T00:00:00+00:00" });
+    expect(finAbonnementOffert(elite, "premium", 1, MIDI_14_DEC).erreur).toMatch(/30 juin 2027.*raccourcirait/);
+    // Une durée qui va au-delà de la fin actuelle reste possible, comme la même formule.
+    expect(finAbonnementOffert(elite, "premium", 12, MIDI_14_DEC).fin).toBe("2027-12-14");
+    expect(finAbonnementOffert(elite, "elite", 1, MIDI_14_DEC)).toEqual({ fin: "2027-07-30", prolonge: true });
+  });
   it("refuse un plan payant sans date de fin : on lui poserait une échéance", () => {
     expect(finAbonnementOffert(presta({ plan_abonnement: "elite" }), "premium", 1, MIDI_14_DEC).erreur).toMatch(/sans date de fin/);
   });
@@ -70,9 +78,16 @@ describe("l'action du back-office", () => {
   const bloc = src.slice(src.indexOf('action === "offrir_abonnement"'), src.indexOf('action === "stats"'));
   it("passe par la règle commune, vérifie son écriture et prévient le prestataire", () => {
     expect(bloc).toMatch(/finAbonnementOffert\(/);
-    expect(bloc).toMatch(/ecrireVerifie\(/);
+    expect(bloc).toMatch(/Prefer": "return=representation"/);
+    expect(bloc).toMatch(/lignes\.length === 0/);
     expect(bloc).toMatch(/notifier\(/);
     expect(bloc).toMatch(/sendEmail\(/);
     expect(bloc).toMatch(/L'équipe ALANE/);
+  });
+  it("n'écrit que sur le profil tel qu'il a été lu : ni paiement Stripe ni autre offre écrasés", () => {
+    expect(bloc).toMatch(/stripe_subscription_id=is\.null/);
+    expect(bloc).toMatch(/egal\("plan_abonnement", profil\.plan_abonnement\)/);
+    expect(bloc).toMatch(/egal\("subscription_end_date", profil\.subscription_end_date\)/);
+    expect(bloc).toMatch(/status\(409\)/);
   });
 });

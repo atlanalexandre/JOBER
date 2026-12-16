@@ -43,6 +43,15 @@ test("un abonnement offert a une date de fin, le prestataire est prévenu, la m�
   expect(m.statut, JSON.stringify(m.json).slice(0, 200)).toBe(200);
   const [l2] = await sql(`select to_char(subscription_end_date at time zone 'UTC', 'YYYY-MM-DD') as fin from profiles where id = '${p.id}'`);
   expect(l2.fin).toBe("2027-06-30");
+
+  // Une autre formule ne raccourcit pas celle en cours (relecture du 16/12/2026) :
+  // Elite un mois aurait remplacé Premium jusqu'au 30/06 par Elite jusqu'au mois prochain.
+  const court = await bo("offrir_abonnement", { profileId: p.id, plan: "elite", mois: 1 });
+  expect(court.statut, JSON.stringify(court.json).slice(0, 200)).toBe(400);
+  expect(court.json.error).toMatch(/raccourcirait/);
+  const [l3] = await sql(`select plan_abonnement, to_char(subscription_end_date at time zone 'UTC', 'YYYY-MM-DD') as fin from profiles where id = '${p.id}'`);
+  expect(l3.plan_abonnement, "rien n'a changé").toBe("premium");
+  expect(l3.fin).toBe("2027-06-30");
 });
 
 test("refusé à un client, et à un prestataire qui paie déjà chez Stripe", async () => {

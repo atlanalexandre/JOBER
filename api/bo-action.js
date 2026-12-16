@@ -1335,9 +1335,23 @@ ${cvIncomplet ? `
       const calcul = finAbonnementOffert(profil, plan, Number(mois));
       if (calcul.erreur) return res.status(400).json({ error: calcul.erreur });
       const fin = calcul.fin;
-      if (!await ecrireVerifie(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${profileId}`,
-        { plan_abonnement: plan, subscription_end_date: fin, trial_exhausted: false }, headers, "bo-action/offrir_abonnement")) {
+      // L'écriture ne s'applique qu'au profil tel qu'il vient d'être lu : un
+      // paiement Stripe ou une autre offre arrivés entre-temps ne sont pas
+      // écrasés (deux offres simultanées partaient de la même fin, et l'une
+      // était perdue alors que les deux étaient annoncées — relecture du 16/12/2026).
+      const egal = (col, v) => `&${col}=${v === null || v === undefined ? "is.null" : `eq.${encodeURIComponent(v)}`}`;
+      const ecrit = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${profileId}&stripe_subscription_id=is.null`
+        + egal("plan_abonnement", profil.plan_abonnement) + egal("subscription_end_date", profil.subscription_end_date), {
+        method: "PATCH", headers: { ...headers, "Prefer": "return=representation" },
+        body: JSON.stringify({ plan_abonnement: plan, subscription_end_date: fin, trial_exhausted: false }),
+      }).catch(e => { console.error("[bo-action/offrir_abonnement] écriture impossible :", e?.message); return null; });
+      const lignes = ecrit?.ok ? await ecrit.json().catch(() => null) : null;
+      if (!ecrit?.ok || !Array.isArray(lignes)) {
+        console.error(`[bo-action/offrir_abonnement] écriture NON enregistrée pour ${profileId} (${ecrit?.status}).`);
         return res.status(500).json({ error: "L'abonnement n'a pas pu être enregistré. Rien n'a été offert." });
+      }
+      if (lignes.length === 0) {
+        return res.status(409).json({ error: "L'abonnement de ce prestataire vient de changer (paiement ou autre offre) : rechargez la fiche et réessayez. Rien n'a été offert." });
       }
       // La copie des métadonnées : c'est elle que lit l'écran « Mon abonnement ».
       let email = null;
