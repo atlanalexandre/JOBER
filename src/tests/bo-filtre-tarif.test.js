@@ -1,6 +1,7 @@
 // Back-office, 14/12/2026 : « toutes les femmes de chambre entre 12 et 14 €/h ».
 // Le taux est celui du MÉTIER filtré : chaque entrée de `metiers_list` porte le
-// sien, et `tarif_net` n'est que celui du premier métier.
+// sien, et `tarif_net` est celui du métier principal — qui prime sur son `tarifNet`.
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { tarifsDuProfil, tarifDansFourchette, lireMontantSaisi } from "../constants/data.js";
 
@@ -25,6 +26,15 @@ describe("tarifsDuProfil", () => {
   });
   it("profil ancien, sans metiers_list : retombe sur tarif_net", () => {
     expect(tarifsDuProfil({ metier: "Femme de chambre", secteur: "hotellerie", tarif_net: "12.5" }, { metier: "Femme de chambre" })).toEqual([12.5]);
+  });
+  it("le métier principal suit tarif_net, modifié au back-office sans toucher metiers_list (relecture du 16/12/2026)", () => {
+    const corrige = { ...multi, tarif_net: 15 };
+    expect(tarifsDuProfil(corrige, { metier: "Femme de chambre" })).toEqual([15]);
+    expect(tarifsDuProfil(corrige, { metier: "Plongeur" }), "les autres métiers gardent leur taux").toEqual([11]);
+    expect(tarifDansFourchette(corrige, "14", "16", { metier: "Femme de chambre" })).toBe(true);
+    expect(tarifDansFourchette(corrige, "10", "13", { metier: "Femme de chambre" })).toBe(false);
+    // Sans métier principal renseigné, le premier de la liste en tient lieu.
+    expect(tarifsDuProfil({ tarif_net: 15, metiers_list: [{ metier: "Plongeur", tarifNet: 11 }] })).toEqual([15]);
   });
   it("un client, ou un taux absent, ne rend rien", () => {
     expect(tarifsDuProfil({ role: "client" })).toEqual([]);
@@ -51,5 +61,15 @@ describe("tarifDansFourchette", () => {
     expect(lireMontantSaisi("abc")).toBe(null);
     expect(lireMontantSaisi(" 12,50 ")).toBe(12.5);
     expect(tarifDansFourchette(multi, "abc", "", f)).toBe(true);
+  });
+});
+
+describe("passer au filtre « Clients »", () => {
+  const src = readFileSync(new URL("../components/backoffice.jsx", import.meta.url), "utf8");
+  it("efface les filtres réservés aux prestataires, masqués pour les clients (relecture du 16/12/2026)", () => {
+    const bloc = src.slice(src.indexOf("setRoleFilter(val);"), src.indexOf("setRoleFilter(val);") + 600);
+    for (const remise of ['setSecteurFilter("all")', 'setMetierFilter("all")', 'setDossierFilter("all")', 'setTarifMin("")', 'setTarifMax("")']) {
+      expect(bloc).toContain(remise);
+    }
   });
 });

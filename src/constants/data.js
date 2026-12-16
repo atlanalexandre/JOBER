@@ -722,8 +722,17 @@ export function tarifsDuProfil(p, { secteur = "all", metier = "all" } = {}) {
     .filter(m => m && typeof m === "object")
     .map(m => ({ secteur: m.sector || m.secteur || null, metier: m.metier || null, tarif: Number(m.tarifNet ?? m.tarif_net) }));
   const principal = p?.metier || p?.jobTitle || null;
-  if ((principal || p?.secteur) && !entrees.some(e => e.metier && e.metier === principal)) {
-    entrees.push({ secteur: p?.secteur || p?.sector || null, metier: principal, tarif: Number(p?.tarif_net) });
+  // Le taux du métier principal, c'est `tarif_net` : celui que facturent
+  // l'attribution et la liste des clients, et que modifie « Modifier profil »
+  // au back-office — sans toucher `metiers_list`. Lire `tarifNet` filtrait sur
+  // un taux périmé après une correction (relecture du 16/12/2026).
+  const tarifPrincipal = Number(p?.tarif_net);
+  let iPrincipal = entrees.findIndex(e => e.metier && e.metier === principal);
+  if (iPrincipal === -1 && !principal && entrees.length > 0) iPrincipal = 0;
+  if (iPrincipal >= 0) {
+    if (Number.isFinite(tarifPrincipal) && tarifPrincipal > 0) entrees[iPrincipal].tarif = tarifPrincipal;
+  } else if (principal || p?.secteur) {
+    entrees.push({ secteur: p?.secteur || p?.sector || null, metier: principal, tarif: tarifPrincipal });
   }
   return entrees
     .filter(e => (secteur === "all" || e.secteur === secteur) && (metier === "all" || e.metier === metier))

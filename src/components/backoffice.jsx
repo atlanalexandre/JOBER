@@ -905,7 +905,13 @@ function BOComptes() {
       {/* Filtre rôle */}
       <div style={{ display:"flex", gap:6, marginBottom:16 }}>
         {[["all","👥 Tous"],["client","🏢 Clients"],["prestataire","👷 Prestataires"]].map(([val,label])=>(
-          <button key={val} onClick={()=>setRoleFilter(val)} style={{ padding:"6px 12px", borderRadius:20, border:`1px solid ${roleFilter===val?"#FCD34D":"rgba(255,255,255,0.1)"}`, background:roleFilter===val?"rgba(252,211,77,0.12)":"transparent", color:roleFilter===val?"#FCD34D":"rgba(255,255,255,0.4)", fontSize:11, fontWeight:roleFilter===val?700:400, cursor:"pointer", fontFamily:"inherit" }}>{label}</button>
+          <button key={val} onClick={()=>{
+            setRoleFilter(val);
+            // Les filtres propres aux prestataires disparaissent pour les
+            // clients : laissés actifs, invisibles, ils vidaient la liste
+            // (relecture du 16/12/2026).
+            if (val === "client") { setSecteurFilter("all"); setMetierFilter("all"); setDossierFilter("all"); setTarifMin(""); setTarifMax(""); }
+          }} style={{ padding:"6px 12px", borderRadius:20, border:`1px solid ${roleFilter===val?"#FCD34D":"rgba(255,255,255,0.1)"}`, background:roleFilter===val?"rgba(252,211,77,0.12)":"transparent", color:roleFilter===val?"#FCD34D":"rgba(255,255,255,0.4)", fontSize:11, fontWeight:roleFilter===val?700:400, cursor:"pointer", fontFamily:"inherit" }}>{label}</button>
         ))}
       </div>
 
