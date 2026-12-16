@@ -91,6 +91,9 @@ export function ajouterMois(jour, mois) {
  *   offrir lui poserait une échéance qu'il n'avait pas.
  * - La même formule encore en cours est PROLONGÉE à partir de sa fin ; sinon
  *   l'offre part d'aujourd'hui (heure de Paris).
+ * - Une AUTRE formule encore en cours n'est jamais raccourcie : offrir Premium
+ *   un mois à un Elite valable six mois lui retirait cinq mois (relecture du
+ *   16/12/2026). Refusé si la nouvelle fin tombe avant l'actuelle.
  *
  * @param {{role?:string, plan_abonnement?:string, subscription_end_date?:string|null, stripe_subscription_id?:string|null}} profil
  * @returns {{fin:string, prolonge:boolean} | {erreur:string}}
@@ -100,7 +103,7 @@ export function finAbonnementOffert(profil, plan, mois, nowMs = Date.now()) {
   if (!DUREES_OFFERTES.includes(Number(mois))) return { erreur: "Durée inconnue : 1, 3, 6 ou 12 mois." };
   if (!profil || profil.role !== "prestataire") return { erreur: "Seuls les prestataires ont un abonnement." };
   if (profil.stripe_subscription_id) {
-    return { erreur: "Ce prestataire a déjà un abonnement payant chez Stripe : il serait prélevé quand même. Rien n'a été offert." };
+    return { erreur: "Ce prestataire a un abonnement Stripe enregistré : s'il est actif, il continuerait d'être prélevé, et son renouvellement effacerait l'offre. Vérifiez-le dans Stripe et résiliez-le d'abord si besoin. Rien n'a été offert." };
   }
   const actuel = profil.plan_abonnement || "free";
   const finActuelle = String(profil.subscription_end_date || "").slice(0, 10);
@@ -110,5 +113,11 @@ export function finAbonnementOffert(profil, plan, mois, nowMs = Date.now()) {
   }
   const aujourdhui = dateDuJourFr(nowMs);
   const prolonge = actuel === plan && aUneFin && finActuelle >= aujourdhui;
-  return { fin: ajouterMois(prolonge ? finActuelle : aujourdhui, Number(mois)), prolonge };
+  const fin = ajouterMois(prolonge ? finActuelle : aujourdhui, Number(mois));
+  if (actuel !== "free" && actuel !== plan && aUneFin && fin < finActuelle) {
+    const nom = (f) => f === "elite" ? "Elite" : "Premium";
+    const date = new Date(`${finActuelle}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" });
+    return { erreur: `Ce prestataire a déjà la formule ${nom(actuel)} jusqu'au ${date} : offrir ${nom(plan)} la remplacerait dès aujourd'hui et la raccourcirait. Choisissez une durée plus longue, la formule ${nom(actuel)}, ou « Forcer le plan ». Rien n'a été offert.` };
+  }
+  return { fin, prolonge };
 }
