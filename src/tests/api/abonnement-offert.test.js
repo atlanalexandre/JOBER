@@ -39,10 +39,19 @@ describe("finAbonnementOffert", () => {
   it("ne raccourcit jamais une autre formule encore en cours (relecture du 16/12/2026)", () => {
     // Elite jusqu'au 30/06 : Premium 1 mois lui retirait cinq mois et demi.
     const elite = presta({ plan_abonnement: "elite", subscription_end_date: "2027-06-30T00:00:00+00:00" });
-    expect(finAbonnementOffert(elite, "premium", 1, MIDI_14_DEC).erreur).toMatch(/30 juin 2027.*raccourcirait/);
-    // Une durée qui va au-delà de la fin actuelle reste possible, comme la même formule.
-    expect(finAbonnementOffert(elite, "premium", 12, MIDI_14_DEC).fin).toBe("2027-12-14");
+    expect(finAbonnementOffert(elite, "premium", 1, MIDI_14_DEC).erreur).toMatch(/30 juin 2027.*retirerait/);
+    // Et Elite un mois sur un Premium valable jusqu'au 30/06 : raccourci, refusé.
+    const premiumLong = presta({ plan_abonnement: "premium", subscription_end_date: "2027-06-30" });
+    expect(finAbonnementOffert(premiumLong, "elite", 1, MIDI_14_DEC).erreur).toMatch(/30 juin 2027.*raccourcirait/);
+    // La même formule se prolonge ; Premium sur un Elite en cours, même plus long, est refusé
+    // (relecture du 17/12/2026 : Premium douze mois retirait Elite dès le jour même).
+    expect(finAbonnementOffert(elite, "premium", 12, MIDI_14_DEC).erreur).toMatch(/Elite jusqu'au 30 juin 2027.*retirerait/);
     expect(finAbonnementOffert(elite, "elite", 1, MIDI_14_DEC)).toEqual({ fin: "2027-07-30", prolonge: true });
+    // Passer de Premium à Elite plus long reste possible : c'est une montée en gamme.
+    const premium = presta({ plan_abonnement: "premium", subscription_end_date: "2027-02-01" });
+    expect(finAbonnementOffert(premium, "elite", 3, MIDI_14_DEC).fin).toBe("2027-03-14");
+    // Un Elite échu peut recevoir Premium.
+    expect(finAbonnementOffert(presta({ plan_abonnement: "elite", subscription_end_date: "2026-12-01" }), "premium", 1, MIDI_14_DEC).fin).toBe("2027-01-14");
   });
   it("refuse un plan payant sans date de fin : on lui poserait une échéance", () => {
     expect(finAbonnementOffert(presta({ plan_abonnement: "elite" }), "premium", 1, MIDI_14_DEC).erreur).toMatch(/sans date de fin/);

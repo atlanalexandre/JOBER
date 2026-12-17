@@ -94,6 +94,9 @@ export function ajouterMois(jour, mois) {
  * - Une AUTRE formule encore en cours n'est jamais raccourcie : offrir Premium
  *   un mois à un Elite valable six mois lui retirait cinq mois (relecture du
  *   16/12/2026). Refusé si la nouvelle fin tombe avant l'actuelle.
+ * - Un Elite encore en cours n'est jamais rétrogradé en Premium, quelle que
+ *   soit la durée : Premium douze mois lui retirait Elite dès le jour même,
+ *   annoncé comme un cadeau (relecture du 17/12/2026). Offrir Elite le prolonge.
  *
  * @param {{role?:string, plan_abonnement?:string, subscription_end_date?:string|null, stripe_subscription_id?:string|null}} profil
  * @returns {{fin:string, prolonge:boolean} | {erreur:string}}
@@ -114,10 +117,14 @@ export function finAbonnementOffert(profil, plan, mois, nowMs = Date.now()) {
   const aujourdhui = dateDuJourFr(nowMs);
   const prolonge = actuel === plan && aUneFin && finActuelle >= aujourdhui;
   const fin = ajouterMois(prolonge ? finActuelle : aujourdhui, Number(mois));
+  const nom = (f) => f === "elite" ? "Elite" : "Premium";
+  const date = () => new Date(`${finActuelle}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" });
+  const enCours = aUneFin && finActuelle >= aujourdhui;
+  if (actuel === "elite" && plan === "premium" && enCours) {
+    return { erreur: `Ce prestataire a la formule Elite jusqu'au ${date()} : offrir Premium la lui retirerait dès aujourd'hui. Offrez Elite pour la prolonger, ou utilisez « Forcer le plan ». Rien n'a été offert.` };
+  }
   if (actuel !== "free" && actuel !== plan && aUneFin && fin < finActuelle) {
-    const nom = (f) => f === "elite" ? "Elite" : "Premium";
-    const date = new Date(`${finActuelle}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" });
-    return { erreur: `Ce prestataire a déjà la formule ${nom(actuel)} jusqu'au ${date} : offrir ${nom(plan)} la remplacerait dès aujourd'hui et la raccourcirait. Choisissez une durée plus longue, la formule ${nom(actuel)}, ou « Forcer le plan ». Rien n'a été offert.` };
+    return { erreur: `Ce prestataire a déjà la formule ${nom(actuel)} jusqu'au ${date()} : offrir ${nom(plan)} la remplacerait dès aujourd'hui et la raccourcirait. Choisissez une durée plus longue, la formule ${nom(actuel)}, ou « Forcer le plan ». Rien n'a été offert.` };
   }
   return { fin, prolonge };
 }

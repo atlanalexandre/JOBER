@@ -2439,7 +2439,10 @@ cours est **prolongée** à partir de sa fin ; une autre repart d'aujourd'hui (h
 il serait prélevé quand même, et le renouvellement réécrirait la date) et à un plan payant sans
 date de fin (on lui poserait une échéance qu'il n'avait pas). Refusé aussi, depuis la relecture
 du 16/12/2026, quand une **autre** formule encore en cours se terminerait plus tard que l'offre :
-Premium un mois offert à un Elite valable jusqu'en juin lui retirait cinq mois. L'écriture ne
+Premium un mois offert à un Elite valable jusqu'en juin lui retirait cinq mois. Et, depuis la
+relecture du 17/12/2026, Premium n'est jamais offert à un Elite encore en cours, quelle que soit
+la durée : douze mois de Premium lui retiraient Elite dès le jour même (offrir Elite le prolonge ;
+passer de Premium à Elite plus long reste possible). L'écriture ne
 s'applique qu'au profil **tel qu'il a été lu** (même formule, même date, toujours sans
 `stripe_subscription_id`) : un paiement Stripe ou une seconde offre arrivés entre-temps ne sont
 plus écrasés, l'action répond 409 et n'annonce rien. Un abonnement offert n'ouvre pas
