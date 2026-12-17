@@ -36,6 +36,20 @@ describe("tarifsDuProfil", () => {
     // Sans métier principal renseigné, le premier de la liste en tient lieu.
     expect(tarifsDuProfil({ tarif_net: 15, metiers_list: [{ metier: "Plongeur", tarifNet: 11 }] })).toEqual([15]);
   });
+  it("tarif_net est le taux du PREMIER métier de la liste, pas forcément celui de `metier` (relecture du 17/12/2026)", () => {
+    // Inscrite Femme de chambre, puis dossier : Plongeur en premier. Le dossier
+    // recopie tarif_net depuis le premier métier et laisse `metier` inchangé.
+    const reordonne = {
+      role: "prestataire", secteur: "restauration", metier: "Femme de chambre", tarif_net: 11,
+      metiers_list: [
+        { sector: "restauration", metier: "Plongeur", tarifNet: 11 },
+        { sector: "hotellerie", metier: "Femme de chambre", tarifNet: 13 },
+      ],
+    };
+    expect(tarifsDuProfil(reordonne, { metier: "Femme de chambre" })).toEqual([13]);
+    expect(tarifsDuProfil(reordonne, { metier: "Plongeur" })).toEqual([11]);
+    expect(tarifDansFourchette(reordonne, "12", "14", { metier: "Femme de chambre" })).toBe(true);
+  });
   it("un client, ou un taux absent, ne rend rien", () => {
     expect(tarifsDuProfil({ role: "client" })).toEqual([]);
     expect(tarifsDuProfil({ metiers_list: [{ metier: "Femme de chambre" }] })).toEqual([]);
