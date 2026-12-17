@@ -52,6 +52,15 @@ test("un abonnement offert a une date de fin, le prestataire est prévenu, la m�
   const [l3] = await sql(`select plan_abonnement, to_char(subscription_end_date at time zone 'UTC', 'YYYY-MM-DD') as fin from profiles where id = '${p.id}'`);
   expect(l3.plan_abonnement, "rien n'a changé").toBe("premium");
   expect(l3.fin).toBe("2027-06-30");
+
+  // Un Elite en cours n'est pas rétrogradé, même pour plus longtemps (relecture du 17/12/2026).
+  const e = await bo("update_profile", { profileId: p.id, plan_abonnement: "elite" });
+  expect(e.statut, JSON.stringify(e.json).slice(0, 200)).toBe(200);
+  const retro = await bo("offrir_abonnement", { profileId: p.id, plan: "premium", mois: 12 });
+  expect(retro.statut, JSON.stringify(retro.json).slice(0, 200)).toBe(400);
+  expect(retro.json.error).toMatch(/retirerait/);
+  const [l4] = await sql(`select plan_abonnement from profiles where id = '${p.id}'`);
+  expect(l4.plan_abonnement, "toujours Elite").toBe("elite");
 });
 
 test("refusé à un client, et à un prestataire qui paie déjà chez Stripe", async () => {
