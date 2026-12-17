@@ -722,15 +722,16 @@ export function tarifsDuProfil(p, { secteur = "all", metier = "all" } = {}) {
     .filter(m => m && typeof m === "object")
     .map(m => ({ secteur: m.sector || m.secteur || null, metier: m.metier || null, tarif: Number(m.tarifNet ?? m.tarif_net) }));
   const principal = p?.metier || p?.jobTitle || null;
-  // Le taux du métier principal, c'est `tarif_net` : celui que facturent
-  // l'attribution et la liste des clients, et que modifie « Modifier profil »
-  // au back-office — sans toucher `metiers_list`. Lire `tarifNet` filtrait sur
-  // un taux périmé après une correction (relecture du 16/12/2026).
+  // `tarif_net` est le taux du PREMIER métier de la liste : celui que
+  // facturent l'attribution et la liste des clients, que l'écran du dossier
+  // recopie depuis `metiers_list[0]` et que modifie « Modifier profil » au
+  // back-office — sans toucher `metiers_list`. Lire `tarifNet` filtrait sur un
+  // taux périmé après une correction (relecture du 16/12/2026). Et ce n'est
+  // pas forcément le taux de `metier` : le dossier ne met à jour que `secteur`
+  // et `tarif_net`, `metier` garde le choix de l'inscription (relecture du 17/12/2026).
   const tarifPrincipal = Number(p?.tarif_net);
-  let iPrincipal = entrees.findIndex(e => e.metier && e.metier === principal);
-  if (iPrincipal === -1 && !principal && entrees.length > 0) iPrincipal = 0;
-  if (iPrincipal >= 0) {
-    if (Number.isFinite(tarifPrincipal) && tarifPrincipal > 0) entrees[iPrincipal].tarif = tarifPrincipal;
+  if (entrees.length > 0) {
+    if (Number.isFinite(tarifPrincipal) && tarifPrincipal > 0) entrees[0].tarif = tarifPrincipal;
   } else if (principal || p?.secteur) {
     entrees.push({ secteur: p?.secteur || p?.sector || null, metier: principal, tarif: tarifPrincipal });
   }
