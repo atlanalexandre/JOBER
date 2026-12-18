@@ -438,8 +438,8 @@ export function LaunchBadge({ context="home", spotsLeft=null, ouverte=null }) {
     ? `Plus que ${spotsLeft} place${spotsLeft > 1 ? "s" : ""} sur 100`
     : "Réservé aux 100 premiers prestataires validés";
   const msgs = {
-    home:    { icon:"🎉", title:"Offre de lancement", sub:`8 prestations le mois de votre 1re prestation · ${spotsText}` },
-    presta:  { icon:"🚀", title:"8 prestations le mois de votre 1re prestation", sub: spotsLeft !== null ? `${spotsLeft} place${spotsLeft > 1 ? "s" : ""} restante${spotsLeft > 1 ? "s" : ""} sur 100 · l'offre se déclenche à votre 1re prestation acceptée` : "Réservé aux 100 premiers prestataires validés · se déclenche à votre 1re prestation" },
+    home:    { icon:"🎉", title:"Offre de lancement", sub:`8 jours de prestation le mois de votre 1re prestation · ${spotsText}` },
+    presta:  { icon:"🚀", title:"8 jours de prestation le mois de votre 1re prestation", sub: spotsLeft !== null ? `${spotsLeft} place${spotsLeft > 1 ? "s" : ""} restante${spotsLeft > 1 ? "s" : ""} sur 100 · l'offre se déclenche à votre 1re prestation acceptée` : "Réservé aux 100 premiers prestataires validés · se déclenche à votre 1re prestation" },
     booking: { icon:"💡", title:"Tarif transparent", sub:"Le prix affiché est le prix réel — aucune surprise" },
   };
   const m = msgs[context] || msgs.home;

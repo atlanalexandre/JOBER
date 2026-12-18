@@ -278,7 +278,7 @@ function SplashScreen({ onNext, onMentions, onFaq, onContact }) {
             <div>
               <div style={{ fontWeight:700, color:"#10D98F", fontSize:13, marginBottom:2 }}>Offre de lancement</div>
               <div style={{ color:"rgba(255,255,255,0.6)", fontSize:11, lineHeight:1.5 }}>
-                8 prestations gratuites · {spotsLeft != null ? `Plus que ${spotsLeft} place${spotsLeft>1?"s":""} sur 100` : "Réservé aux 100 premiers prestataires validés"}
+                8 jours de prestation gratuits · {spotsLeft != null ? `Plus que ${spotsLeft} place${spotsLeft>1?"s":""} sur 100` : "Réservé aux 100 premiers prestataires validés"}
               </div>
             </div>
           </div>
@@ -409,7 +409,7 @@ function RoleScreen({ onSelect, onBack, notice, info }) {
           <div>
             <div style={{ fontWeight:700, color:"#10D98F", fontSize:12, marginBottom:2 }}>Offre de lancement</div>
             <div style={{ color:"rgba(255,255,255,0.6)", fontSize:11, lineHeight:1.5 }}>
-              8 prestations gratuites · {spotsLeft != null ? `Plus que ${spotsLeft} place${spotsLeft>1?"s":""} disponible${spotsLeft>1?"s":""}` : "Réservé aux 100 premiers prestataires validés"}
+              8 jours de prestation gratuits · {spotsLeft != null ? `Plus que ${spotsLeft} place${spotsLeft>1?"s":""} disponible${spotsLeft>1?"s":""}` : "Réservé aux 100 premiers prestataires validés"}
             </div>
           </div>
         </div>

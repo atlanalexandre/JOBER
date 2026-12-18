@@ -28,7 +28,7 @@ test("espace prestataire : IBAN reconnu, offre épuisée non annoncée", async (
 
   await expect(page.getByText("Disponible maintenant")).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(4000); // toutes les lectures de l'accueil ont répondu
-  await expect(page.getByText(/8 prestations le mois de votre 1re prestation/)).toHaveCount(0);
+  await expect(page.getByText(/8 jours de prestation le mois de votre 1re prestation/)).toHaveCount(0);
 
   await page.getByText("Prestations", { exact: true }).last().click();
   await expect(page.getByText("En cours", { exact: true })).toBeVisible();

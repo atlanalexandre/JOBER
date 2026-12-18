@@ -25,12 +25,12 @@ export const ABONNEMENTS_PRESTA = [
   // lancement. Elle valait 10 ici alors que le plan gratuit en accorde 2 hors
   // lancement — l'écran annonçait « 2/10 » à un prestataire déjà bloqué.
   { id:"free",    label:"Gratuit", price:0,  color:"#8B8FA8", icon:"🆓", missions:2,  popular:false,
-    features:["2 prestations/mois","Profil visible par les clients"],
-    locked:["8 prestations/mois","Badge ✓ Certifié — les clients te font davantage confiance","Priorité dans les résultats de recherche"],
-    note:"🎁 Offre de lancement : 8 prestations/mois offertes aux 100 premiers prestataires validés." },
+    features:["2 jours de prestation/mois","Profil visible par les clients"],
+    locked:["8 jours de prestation/mois","Badge ✓ Certifié — les clients te font davantage confiance","Priorité dans les résultats de recherche"],
+    note:"🎁 Offre de lancement : 8 jours de prestation/mois offerts aux 100 premiers prestataires validés." },
   { id:"premium", label:"Premium", price:29.99, color:"#7C6FE0", icon:"💎", missions:8, popular:true,
-    features:["8 prestations/mois","Badge ✓ Certifié affiché sur ton profil — visible par tous les clients"],
-    locked:["Badge 👑 Elite et position #1 garantie dans les résultats"] },
+    features:["8 jours de prestation/mois","Badge ✓ Certifié affiché sur ton profil — visible par tous les clients"],
+    locked:["Badge 👑 Elite et mise en avant en tête des résultats"] },
   { id:"elite",   label:"Elite",   price:79.99, color:"#F0B429", icon:"👑", missions:999, popular:false,
     features:["Prestations illimitées","Badge 👑 Elite — ton profil apparaît en tête des résultats","Position #1 dans les recherches (attribuée selon note moyenne et avis)"],
     locked:[],

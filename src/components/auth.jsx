@@ -802,8 +802,8 @@ export function PrestaRegisterFlow({ onRegister, onBack, accentColor }) {
               const limit = boPlans?.limits?.[plan.id] ?? plan.missions;
               const features = plan.features.map((f, i) => {
                 if (i === 0 && boPlans?.limits?.[plan.id] != null) {
-                  if (plan.id === "elite") return limit >= 999 ? "Prestations illimitées" : `${limit} prestations/mois`;
-                  return `${limit} prestation${limit > 1 ? "s" : ""}/mois`;
+                  if (plan.id === "elite") return limit >= 999 ? "Prestations illimitées" : `${limit} jours de prestation/mois`;
+                  return `${limit} jour${limit > 1 ? "s" : ""} de prestation/mois`;
                 }
                 return f;
               });
@@ -842,8 +842,8 @@ export function PrestaRegisterFlow({ onRegister, onBack, accentColor }) {
             })}
             {offreLancement && (
               <div style={{ background:`${C.violet}15`, border:`1px solid ${C.violet}44`, borderRadius:r, padding:"11px 14px", marginTop:6, fontSize:12, color:C.text }}>
-                🚀 <strong>Offre de lancement</strong> — Les <strong style={{ color:C.violetLight }}>100 premiers prestataires validés</strong> → <strong style={{ color:C.accentGold }}>8 prestations/mois gratuites</strong> !<br/>
-                <span style={{ color:C.textSub }}>2 prestations/mois ensuite pour le plan Gratuit.</span>
+                🚀 <strong>Offre de lancement</strong> — Les <strong style={{ color:C.violetLight }}>100 premiers prestataires validés</strong> → <strong style={{ color:C.accentGold }}>8 jours de prestation/mois gratuits</strong> !<br/>
+                <span style={{ color:C.textSub }}>2 jours de prestation/mois ensuite pour le plan Gratuit.</span>
               </div>
             )}
           </div>
@@ -1191,7 +1191,7 @@ export function ClientRegisterFlow({ onRegister, onBack, accentColor }) {
 
         {step === 2 && <>
           <p style={{ color:C.textSub, fontSize:13, marginTop:0, marginBottom:12 }}>
-            Dans quels secteurs avez-vous besoin de main-d'œuvre ? <span style={{ color:C.textMuted }}>(plusieurs choix possibles)</span>
+            Dans quels secteurs cherchez-vous des prestataires ? <span style={{ color:C.textMuted }}>(plusieurs choix possibles)</span>
           </p>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:20 }}>
             {SECTORS.map(s => (
@@ -1587,7 +1587,7 @@ export function AuthScreen({ role, onLogin, onRegister, onBack }) {
             <div style={{ flex:1 }}>
               <span style={{ fontWeight:700, color:"#10D98F", fontSize:12 }}>Offre de lancement</span>
               <div style={{ color:"rgba(255,255,255,0.6)", fontSize:11, marginTop:2 }}>
-                {role==="client" ? "Tarif transparent · le prix affiché est le vrai prix de la prestation" : "8 prestations gratuites · Réservé aux 100 premiers prestataires validés"}
+                {role==="client" ? "Tarif transparent · le prix affiché est le vrai prix de la prestation" : "8 jours de prestation gratuits · Réservé aux 100 premiers prestataires validés"}
               </div>
             </div>
           </div>

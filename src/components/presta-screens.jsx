@@ -1279,7 +1279,7 @@ export function PrestaProfilTab({ onNavigate }) {
       {[
         {icon:"📂",label:"Mes documents",sub:"Uploader & renouveler mes docs", action:()=>onNavigate("doc_upload")},
         {icon:"👤",label:"Informations personnelles",sub:"Nom, email, téléphone", action:()=>onNavigate("settings")},
-        {icon:"💎",label:"Mon abonnement",sub:`100 premiers validés → 8 prestations/mois gratuites · Premium ${prixPlan("premium")} · Elite ${prixPlan("elite")}`,action:()=>onNavigate("abonnement_presta")},
+        {icon:"💎",label:"Mon abonnement",sub:`100 premiers validés → 8 jours de prestation/mois gratuits · Premium ${prixPlan("premium")} · Elite ${prixPlan("elite")}`,action:()=>onNavigate("abonnement_presta")},
         {icon:"🔔",label:"Notifications",sub:"Gérer mes alertes", action:()=>onNavigate("notifications")},
       ].map((item,i)=>(
         <div key={i} onClick={item.action} style={{ background:"#0D1B3E", borderRadius:r, padding:"13px", marginBottom:9, display:"flex", alignItems:"center", gap:12, cursor:"pointer", boxShadow:"0 2px 12px rgba(0,0,0,0.4)", transition:"transform 0.15s" }}
@@ -2450,7 +2450,7 @@ export function UpgradeNudge({ onNavigate, plan: planProp }) {
         {/* Ce que Premium change réellement (plans.js) : il annonçait « Prestations
             illimitées · Badge vérifié · Urgences » — illimité, c'est Elite ; les
             urgences sont ouvertes à tous (étude du 13/10/2026). */}
-        <div style={{ color:C.textSub, fontSize:11, marginTop:2 }}>{quotaPremium()} prestations/mois · Badge ✓ Certifié</div>
+        <div style={{ color:C.textSub, fontSize:11, marginTop:2 }}>{quotaPremium()} jours de prestation/mois · Badge ✓ Certifié</div>
       </div>
       <span style={{ color:C.violet, fontWeight:700, fontSize:13 }}>{prixPlan("premium")}/mois ›</span>
     </div>
