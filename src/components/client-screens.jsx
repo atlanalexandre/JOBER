@@ -2820,7 +2820,7 @@ export function ProfileScreen({ provider, onNavigate, onBack }) {
             <span style={{ fontSize:20 }}>⛔</span>
             <div>
               <div style={{ color:"#F25E5E", fontWeight:700, fontSize:13, marginBottom:3 }}>Quota mensuel atteint</div>
-              <div style={{ color:"rgba(255,255,255,0.6)", fontSize:12, lineHeight:1.6 }}>Ce prestataire a utilisé toutes ses prestations gratuites ce mois-ci. Il redevient disponible le 1er du mois prochain, ou en passant sur un plan Premium.</div>
+              <div style={{ color:"rgba(255,255,255,0.6)", fontSize:12, lineHeight:1.6 }}>Ce prestataire a utilisé tous ses jours de prestation gratuits ce mois-ci. Il redevient disponible le 1er du mois prochain, ou en passant sur un plan Premium.</div>
             </div>
           </div>
         )}
@@ -5565,7 +5565,7 @@ export function HowItWorksScreen({ role, onNext, onBack }) {
             <div>
               <div style={{ fontWeight:700, color:"#10D98F", fontSize:12, marginBottom:2 }}>Offre de lancement</div>
               <div style={{ color:C.textSub, fontSize:11, lineHeight:1.5 }}>
-                {`8 prestations le mois de votre 1re prestation acceptée · ${prestaCountHIW > 0 ? `Plus que ${prestaCountHIW} place${prestaCountHIW > 1 ? "s" : ""} sur 100` : "Réservé aux 100 premiers prestataires validés"}`}
+                {`8 jours de prestation le mois de votre 1re prestation acceptée · ${prestaCountHIW > 0 ? `Plus que ${prestaCountHIW} place${prestaCountHIW > 1 ? "s" : ""} sur 100` : "Réservé aux 100 premiers prestataires validés"}`}
               </div>
             </div>
           </div>
@@ -9609,7 +9609,7 @@ export function AbonnementPrestaScreen({ onBack }) {
     const features = [...p.features];
     if (limit != null) {
       if (p.id === "elite") {
-        features[0] = limit >= 999 ? "Prestations illimitées" : `${limit} prestations/mois`;
+        features[0] = limit >= 999 ? "Prestations illimitées" : `${limit} jours de prestation/mois`;
       } else {
         // Plus de mention « (10 pendant le lancement) » (14/10/2026) : l'offre
         // de lancement donne 8 prestations, aux 100 premiers validés seulement
@@ -9753,7 +9753,7 @@ export function AbonnementPrestaScreen({ onBack }) {
               <span style={{ fontSize:20 }}>🚀</span>
               <div>
                 <div style={{ fontWeight:700, color:C.violetLight, fontSize:13 }}>Offre de lancement exclusive</div>
-                <div style={{ color:C.textSub, fontSize:12, marginTop:3, lineHeight:1.5 }}>Réservée aux <strong style={{ color:C.white }}>100 premiers prestataires validés</strong> : <strong style={{ color:C.accentGold }}>8 prestations</strong> au lieu de 2 le mois de votre première prestation acceptée, jusqu'à la fin de ce mois-là, sans abonnement.<br/>Ensuite, plan Gratuit : 2 prestations/mois.</div>
+                <div style={{ color:C.textSub, fontSize:12, marginTop:3, lineHeight:1.5 }}>Réservée aux <strong style={{ color:C.white }}>100 premiers prestataires validés</strong> : <strong style={{ color:C.accentGold }}>8 jours de prestation</strong> au lieu de 2 le mois de votre première prestation acceptée, jusqu'à la fin de ce mois-là, sans abonnement.<br/>Ensuite, plan Gratuit : 2 jours de prestation/mois.</div>
               </div>
             </div>
           </div>

@@ -3868,14 +3868,14 @@ export function BOSettingsTab() {
     <div style={{ paddingBottom:40 }}>
 
       {/* ── Plans & Limites ── */}
-      <SectionTitle>📦 Plans & Limites prestations/mois</SectionTitle>
+      <SectionTitle>📦 Plans & Limites jours de prestation/mois</SectionTitle>
       <div style={{ background:"#0D1B3E", borderRadius:12, padding:16, marginBottom:8 }}>
         {[["free","🆓 Gratuit"],["premium","⭐ Premium"],["elite","👑 Elite"]].map(([plan, label]) => (
           <div key={plan} style={{ display:"flex", alignItems:"center", gap:12, marginBottom:10 }}>
             <span style={{ color:C.text, fontSize:13, fontWeight:600, width:120 }}>{label}</span>
             <input type="number" min={1} max={9999} value={localPl[plan]} onChange={e => setLocalPl(p => ({ ...p, [plan]: Number(e.target.value) }))}
               style={{ width:80, padding:"7px 10px", borderRadius:8, border:`1px solid ${C.border}`, background:"rgba(255,255,255,0.06)", color:C.text, fontSize:13, fontFamily:"inherit", textAlign:"center" }} />
-            <span style={{ color:C.textSub, fontSize:12 }}>prestations/mois</span>
+            <span style={{ color:C.textSub, fontSize:12 }}>jours de prestation/mois</span>
           </div>
         ))}
         <SaveBtn k="plan_limits" onClick={() => save("plan_limits", localPl)} />
@@ -4123,9 +4123,9 @@ export function BOSettingsTab() {
     par être actionné à la légère. */}
         <div style={{ color:C.textSub, fontSize:12, marginBottom:12, lineHeight:1.6 }}>
           Commande l&apos;offre elle-même, et pas seulement son affichage.
-          <br/><strong style={{ color:C.text }}>Activée</strong> : les 100 premiers prestataires validés reçoivent 8 prestations
+          <br/><strong style={{ color:C.text }}>Activée</strong> : les 100 premiers prestataires validés reçoivent 8 jours de prestation
           le mois de leur première prestation acceptée, au lieu de 2. Les badges et mentions apparaissent sur la plateforme.
-          <br/><strong style={{ color:C.text }}>Désactivée</strong> : tout le monde reste à 2 prestations par mois sur le plan Gratuit,
+          <br/><strong style={{ color:C.text }}>Désactivée</strong> : tout le monde reste à 2 jours de prestation par mois sur le plan Gratuit,
           et plus rien n&apos;est annoncé.
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:16 }}>
