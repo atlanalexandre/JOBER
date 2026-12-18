@@ -370,6 +370,9 @@ dashboard.
 
 ## 5. Ce qui reste ouvert
 
+**L'audit avant ouverture de décembre 2026 est dans [AUDIT-2026-12.md](AUDIT-2026-12.md)** : les
+décisions et les vérifications qui reviennent à Alexandre avant d'ouvrir au public.
+
 **L'étude complète d'octobre 2026 est dans [AUDIT-2026-10.md](AUDIT-2026-10.md)** : ce qui a
 été vérifié dans chaque domaine (argent, comptes, prestations, sécurité, écrans), ce qui a été
 corrigé, le SQL de production en attente et les décisions qui reviennent à Alexandre. La lire
