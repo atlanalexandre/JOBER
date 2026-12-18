@@ -50,6 +50,10 @@ describe("tarifsDuProfil", () => {
     expect(tarifsDuProfil(reordonne, { metier: "Plongeur" })).toEqual([11]);
     expect(tarifDansFourchette(reordonne, "12", "14", { metier: "Femme de chambre" })).toBe(true);
   });
+  it("un libellé en texte en tête de liste ne fait pas passer tarif_net au métier suivant (relecture du 18/12/2026)", () => {
+    const mixte = { metier: "Plongeur", tarif_net: 11, metiers_list: ["Plongeur", { metier: "Femme de chambre", tarifNet: 13 }] };
+    expect(tarifsDuProfil(mixte, { metier: "Femme de chambre" })).toEqual([13]);
+  });
   it("un client, ou un taux absent, ne rend rien", () => {
     expect(tarifsDuProfil({ role: "client" })).toEqual([]);
     expect(tarifsDuProfil({ metiers_list: [{ metier: "Femme de chambre" }] })).toEqual([]);
@@ -85,5 +89,13 @@ describe("passer au filtre « Clients »", () => {
     for (const remise of ['setSecteurFilter("all")', 'setMetierFilter("all")', 'setDossierFilter("all")', 'setTarifMin("")', 'setTarifMax("")']) {
       expect(bloc).toContain(remise);
     }
+  });
+});
+
+describe("le dossier du prestataire", () => {
+  const src = readFileSync(new URL("../components/presta-screens.jsx", import.meta.url), "utf8");
+  it("met le métier principal ET son taux à jour depuis le premier métier, comme l'inscription (relecture du 18/12/2026)", () => {
+    expect(src).toMatch(/metier: metiers\[0\]\?\.metier \|\| existingMeta\.metier/);
+    expect(src).toMatch(/tarif_net: metiers\[0\]\?\.tarifNet \|\| existingMeta\.tarif_net/);
   });
 });
