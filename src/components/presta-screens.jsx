@@ -617,6 +617,11 @@ export function PrestaOnboarding({ onComplete, onBack }) {
           zone_km: parseInt(adresse.rayon) || 20,
           bio,
           secteur: metiers[0]?.sector || existingMeta.secteur,
+          // Le métier principal suit le premier de la liste, comme à
+          // l'inscription : seul `tarif_net` le suivait, et `metier` gardait le
+          // choix de l'inscription — le taux et le métier se contredisaient
+          // dès qu'un autre métier passait en tête (relecture du 18/12/2026).
+          metier: metiers[0]?.metier || existingMeta.metier,
           metiers_list: metiers.map(m => ({ sector: m.sector, metier: m.metier, niveau: m.niveau, experienceAns: m.experienceAns ?? null, tarifNet: m.tarifNet, certifs: m.certifs })),
           // Dérivés de la liste, jamais saisis à part.
           niveau: niveauGlobal(metiers),

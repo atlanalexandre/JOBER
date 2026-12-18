@@ -718,9 +718,11 @@ export function metiersDuProfil(p) {
  * le métier principal absent de la liste (profils anciens).
  */
 export function tarifsDuProfil(p, { secteur = "all", metier = "all" } = {}) {
-  const entrees = (Array.isArray(p?.metiers_list) ? p.metiers_list : [])
-    .filter(m => m && typeof m === "object")
-    .map(m => ({ secteur: m.sector || m.secteur || null, metier: m.metier || null, tarif: Number(m.tarifNet ?? m.tarif_net) }));
+  const brute = Array.isArray(p?.metiers_list) ? p.metiers_list : [];
+  const entrees = brute
+    .map((m, rang) => ({ m, rang }))
+    .filter(({ m }) => m && typeof m === "object")
+    .map(({ m, rang }) => ({ rang, secteur: m.sector || m.secteur || null, metier: m.metier || null, tarif: Number(m.tarifNet ?? m.tarif_net) }));
   const principal = p?.metier || p?.jobTitle || null;
   // `tarif_net` est le taux du PREMIER métier de la liste : celui que
   // facturent l'attribution et la liste des clients, que l'écran du dossier
@@ -728,10 +730,13 @@ export function tarifsDuProfil(p, { secteur = "all", metier = "all" } = {}) {
   // back-office — sans toucher `metiers_list`. Lire `tarifNet` filtrait sur un
   // taux périmé après une correction (relecture du 16/12/2026). Et ce n'est
   // pas forcément le taux de `metier` : le dossier ne met à jour que `secteur`
-  // et `tarif_net`, `metier` garde le choix de l'inscription (relecture du 17/12/2026).
+  // et `tarif_net`, `metier` garde le choix de l'inscription (relecture du 17/12/2026 ;
+  // le dossier le met à jour depuis le 18/12/2026). Le premier de la liste BRUTE :
+  // un libellé en texte en tête n'a pas de taux, `tarif_net` ne passe pas au suivant.
   const tarifPrincipal = Number(p?.tarif_net);
-  if (entrees.length > 0) {
-    if (Number.isFinite(tarifPrincipal) && tarifPrincipal > 0) entrees[0].tarif = tarifPrincipal;
+  if (brute.length > 0) {
+    const premier = entrees.find(e => e.rang === 0);
+    if (premier && Number.isFinite(tarifPrincipal) && tarifPrincipal > 0) premier.tarif = tarifPrincipal;
   } else if (principal || p?.secteur) {
     entrees.push({ secteur: p?.secteur || p?.sector || null, metier: principal, tarif: tarifPrincipal });
   }
