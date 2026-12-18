@@ -15,7 +15,7 @@ describe("textes avant ouverture", () => {
     expect(lire("../components/auth.jsx")).not.toMatch(/besoin de main-d'œuvre/);
   });
   it("le quota se dit en jours de prestation", () => {
-    expect(ecrans).not.toMatch(/\d+ prestations\/mois gratuites|\$\{limit\} prestations\/mois|8 prestations gratuites|8 prestations le mois/);
+    expect(ecrans).not.toMatch(/\d+ prestations\/mois gratuites|\$\{limit\} prestations\/mois|8 prestations gratuites|8 prestations le mois|\$\{limit\} prestation\$\{/);
     const textes = JSON.stringify(PLANS);
     expect(textes).not.toMatch(/\d prestations\/mois/);
     expect(textes).toMatch(/2 jours de prestation\/mois/);

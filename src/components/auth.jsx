@@ -803,7 +803,7 @@ export function PrestaRegisterFlow({ onRegister, onBack, accentColor }) {
               const features = plan.features.map((f, i) => {
                 if (i === 0 && boPlans?.limits?.[plan.id] != null) {
                   if (plan.id === "elite") return limit >= 999 ? "Prestations illimitées" : `${limit} jours de prestation/mois`;
-                  return `${limit} prestation${limit > 1 ? "s" : ""}/mois`;
+                  return `${limit} jour${limit > 1 ? "s" : ""} de prestation/mois`;
                 }
                 return f;
               });
