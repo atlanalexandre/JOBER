@@ -4834,6 +4834,8 @@ export default async function handler(req, res) {
       // Le remboursement porte sur les heures perdues AJOUTÉES aujourd'hui :
       // celles d'une interruption antérieure ont déjà été rendues.
       // B-06: Stripe partial refund — executed BEFORE overwriting montant_total
+      // Au tarif de base : la clôture déduit les heures perdues au même tarif
+      // (`montantsDeCloture`, api/_cloture.js). Les deux vont ensemble.
       const refundAmount = Math.max(0, Math.round(heuresPerduesAjoutees * tarifHoraire * 100) / 100);
       let stripeRefundId = null;
       const isWalletPaidInProgress = mission.stripe_payment_intent?.startsWith("wallet_");

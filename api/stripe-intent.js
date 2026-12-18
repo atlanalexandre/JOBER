@@ -69,12 +69,29 @@ export default async function handler(req, res) {
     const existant = Array.isArray(pd) && pd[0]?.stripe_customer_id;
     if (existant) return existant;
 
-    const cr = await fetch("https://api.stripe.com/v1/customers", {
+    // Un client Stripe a pu être créé pour ce compte sans que son identifiant
+    // soit enregistré (écriture refusée, plus bas). La clé d'idempotence ne
+    // protège que 24 heures : au-delà, on en créait un second, et la carte
+    // mémorisée sur le premier n'était plus utilisable (relecture du 18/12/2026).
+    // On le cherche donc d'abord par son `metadata[supabase_id]`. Une recherche
+    // illisible ne bloque pas : on retombe sur la création, comme avant.
+    let retrouve = null;
+    try {
+      const q = encodeURIComponent(`metadata['supabase_id']:'${caller.id}'`);
+      const sr = await fetch(`https://api.stripe.com/v1/customers/search?query=${q}&limit=1`, { headers: stripeHeaders });
+      const sd = await sr.json().catch(() => null);
+      if (sr.ok && Array.isArray(sd?.data)) retrouve = sd.data[0]?.id || null;
+      else console.error(`[stripe-intent] recherche du client Stripe de ${caller.id} refusée (${sr.status}) — création.`);
+    } catch (e) {
+      console.error(`[stripe-intent] recherche du client Stripe de ${caller.id} impossible :`, e.message);
+    }
+
+    const cr = retrouve ? null : await fetch("https://api.stripe.com/v1/customers", {
       method: "POST",
       headers: { ...stripeHeaders, "Idempotency-Key": `cus-${caller.id}` },
       body: new URLSearchParams({ email: caller.email || "", "metadata[supabase_id]": caller.id }),
     });
-    const customer = await cr.json();
+    const customer = retrouve ? { id: retrouve } : await cr.json();
     if (customer.error) throw new Error(customer.error.message);
 
     const patch = await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${caller.id}`, {
@@ -287,7 +304,9 @@ export default async function handler(req, res) {
       const profData = profR.ok ? await profR.json().catch(() => []) : [];
       const customerId = Array.isArray(profData) && profData[0]?.stripe_customer_id || null;
       if (!customerId) return res.status(400).json({ error: "Aucun abonnement Stripe trouvé" });
-      const origin = req.headers.origin || req.headers.referer?.replace(/\/$/, "") || appUrl();
+      // L'adresse de retour est celle d'ALANE, jamais l'en-tête Origin ou
+      // Referer, que l'appelant choisit (relecture du 18/12/2026).
+      const origin = appUrl();
       const portalR = await fetch("https://api.stripe.com/v1/billing_portal/sessions", {
         method: "POST",
         headers: { "Authorization": `Bearer ${STRIPE_SECRET_KEY}`, "Content-Type": "application/x-www-form-urlencoded" },

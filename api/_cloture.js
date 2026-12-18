@@ -117,6 +117,16 @@ export function montantsDeCloture(m) {
   // est un total sur toute la prestation, alors que `heuresEffectives` est un
   // nombre d'heures PAR JOUR. Les soustraire l'une de l'autre mêlerait deux
   // unités et retirerait la perte autant de fois qu'il y a de jours.
+  //
+  // Au tarif de BASE, délibérément, même sur une prestation prolongée à un
+  // autre tarif : c'est le tarif auquel l'interruption REMBOURSE le client
+  // (`interrompre_journee`, missions.js : heures perdues × `tarif_horaire`), et
+  // la déduction doit égaler le remboursement — sinon le prestataire paierait
+  // de sa poche un écart qu'aucun client n'a récupéré, ou ALANE le garderait.
+  // `heures_perdues` est un total sur la prestation : on ne sait plus quelles
+  // journées, ni si leurs heures perdues étaient des heures supplémentaires.
+  // Le valoriser au tarif des heures supplémentaires demanderait de garder ce
+  // détail par journée, et de changer le remboursement avec (relecture du 18/12/2026).
   const heuresPerdues = Math.max(0, Number(m?.heures_perdues) || 0);
   const valeurPerdue = Math.round(heuresPerdues * (Number(m?.tarif_horaire) || 0) * 100) / 100;
 
