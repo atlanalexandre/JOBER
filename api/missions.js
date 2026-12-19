@@ -667,7 +667,7 @@ async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers) {
         body: JSON.stringify({ p_prestataire_id: prestataireId, p_limit: limit }),
       });
       const slots = slotRes.ok ? (await slotRes.json().catch(() => 0)) : 0;
-      if (slots <= 0) return { error: `Limite atteinte — vous avez atteint votre limite de ${limit} prestation${limit > 1 ? "s" : ""}/mois pour votre plan ${plan}.`, limit_reached: true };
+      if (slots <= 0) return { error: `Limite atteinte — vous avez atteint votre limite de ${limit} jour${limit > 1 ? "s" : ""} de prestation par mois pour votre plan ${plan}.`, limit_reached: true };
     }
     return null;
   } catch (e) {
@@ -833,7 +833,7 @@ export async function compterAuQuota(prestataireId, jours, supabaseUrl, headers,
             user_id: prestataireId,
             type: "system",
             title: "⛔ Quota mensuel épuisé",
-            body: `Vous avez atteint votre limite de ${planLimit} prestation${planLimit > 1 ? "s" : ""} gratuites ce mois-ci. Passez Premium pour continuer à accepter des prestations.`,
+            body: `Vous avez atteint votre limite de ${planLimit} jour${planLimit > 1 ? "s" : ""} de prestation gratuit${planLimit > 1 ? "s" : ""} ce mois-ci. Passez Premium pour continuer à accepter des prestations.`,
           }, supabaseUrl, headers).catch(e => console.error(`[${contexte}] avis de quota épuisé non envoyé :`, e?.message));
       }
     }
@@ -2056,7 +2056,7 @@ export default async function handler(req, res) {
                 body: JSON.stringify({ p_prestataire_id: verified_prestataire_id, p_limit: limit }),
               });
               const slots = slotRes.ok ? (await slotRes.json().catch(() => 0)) : 0;
-              if (slots <= 0) return { error: `Limite atteinte — le prestataire a atteint sa limite de ${limit} prestation${limit > 1 ? "s" : ""}/mois pour son plan ${plan}.`, limit_reached: true };
+              if (slots <= 0) return { error: `Limite atteinte — le prestataire a atteint sa limite de ${limit} jour${limit > 1 ? "s" : ""} de prestation par mois pour son plan ${plan}.`, limit_reached: true };
             }
             return null;
           } catch { return { error: "Erreur vérification limite plan", limit_reached: false }; }

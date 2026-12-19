@@ -32,9 +32,9 @@ export const ABONNEMENTS_PRESTA = [
     features:["8 jours de prestation/mois","Badge ✓ Certifié affiché sur ton profil — visible par tous les clients"],
     locked:["Badge 👑 Elite et mise en avant en tête des résultats"] },
   { id:"elite",   label:"Elite",   price:79.99, color:"#F0B429", icon:"👑", missions:999, popular:false,
-    features:["Prestations illimitées","Badge 👑 Elite — ton profil apparaît en tête des résultats","Position #1 dans les recherches (attribuée selon note moyenne et avis)"],
+    features:["Prestations illimitées","Badge 👑 Elite — ton profil apparaît en tête des résultats","Classés en tête des résultats, devant les autres formules (ordre entre membres Elite selon la note et les avis)"],
     locked:[],
-    note:"La position #1 est attribuée parmi les membres Elite selon la note moyenne et les avis clients." },
+    note:"Entre membres Elite, l'ordre dépend de la note moyenne et des avis clients." },
 ];
 
 // Le prix d'une formule, formaté, depuis la seule liste qui fasse foi.

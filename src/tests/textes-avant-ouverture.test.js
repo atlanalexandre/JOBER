@@ -23,4 +23,13 @@ describe("textes avant ouverture", () => {
   it("aucune position « garantie »", () => {
     expect(JSON.stringify(PLANS)).not.toMatch(/garanti/i);
   });
+  it("les messages de quota atteint parlent aussi de jours, côté serveur (relecture du 19/12/2026)", () => {
+    const serveur = lire("../../api/missions.js").split("\n").filter(l => !l.trim().startsWith("//")).join("\n");
+    expect(serveur).not.toMatch(/limite de \$\{(limit|planLimit)\} prestation/);
+    expect(ecrans).not.toMatch(/Prestations gratuites épuisées|>Prestations ce mois<|jusqu'à \{quotaPremium\(\)\} prestations/);
+  });
+  it("aucune « position #1 » promise aux membres Elite (relecture du 19/12/2026)", () => {
+    expect(JSON.stringify(PLANS)).not.toMatch(/position #1/i);
+    expect(ecrans).not.toMatch(/Position #1/);
+  });
 });
