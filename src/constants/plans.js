@@ -26,13 +26,13 @@ export const ABONNEMENTS_PRESTA = [
   // lancement — l'écran annonçait « 2/10 » à un prestataire déjà bloqué.
   { id:"free",    label:"Gratuit", price:0,  color:"#8B8FA8", icon:"🆓", missions:2,  popular:false,
     features:["2 jours de prestation/mois","Profil visible par les clients"],
-    locked:["8 jours de prestation/mois","Badge ✓ Certifié — les clients te font davantage confiance","Priorité dans les résultats de recherche"],
+    locked:["Badge ✓ Certifié — les clients te font davantage confiance","Priorité dans les résultats de recherche"],
     note:"🎁 Offre de lancement : 8 jours de prestation/mois offerts aux 100 premiers prestataires validés." },
   { id:"premium", label:"Premium", price:29.99, color:"#7C6FE0", icon:"💎", missions:8, popular:true,
     features:["8 jours de prestation/mois","Badge ✓ Certifié affiché sur ton profil — visible par tous les clients"],
     locked:["Badge 👑 Elite et mise en avant en tête des résultats"] },
   { id:"elite",   label:"Elite",   price:79.99, color:"#F0B429", icon:"👑", missions:999, popular:false,
-    features:["Prestations illimitées","Badge 👑 Elite — ton profil apparaît en tête des résultats","Classés en tête des résultats, devant les autres formules (ordre entre membres Elite selon la note et les avis)"],
+    features:["Prestations illimitées","Badge 👑 Elite affiché sur ton profil","Classés en tête des résultats, devant les autres formules"],
     locked:[],
     note:"Entre membres Elite, l'ordre dépend de la note moyenne et des avis clients." },
 ];
@@ -131,6 +131,29 @@ export function appliquerPaliersCashback(paliers) {
   return change;
 }
 
+// ── Cotisations sociales d'un micro-entrepreneur (simulateurs du prestataire) ──
+//
+// Taux 2026, relevés sur urssaf.fr le 19/12/2026 : 21,2 % pour les prestations
+// de services commerciales ou artisanales (BIC), 25,6 % pour les activités
+// libérales (BNC, hors Cipav). Avec l'ACRE, la réduction est de 25 % pour une
+// activité commencée depuis le 1er juillet 2026 (décret n° 2026-69) : 15,9 % et
+// 19,2 %. Les simulateurs affichaient 22 % partout — ou 12,3 % (le taux de la
+// VENTE de marchandises) présenté comme celui des services — et une ACRE à 50 %.
+// Une seule table ici : les trois simulateurs la lisent.
+export const TAUX_COTISATIONS = {
+  services: { plein: 0.212, acre: 0.159, libelle: "Commerciale ou artisanale" },
+  liberal:  { plein: 0.256, acre: 0.192, libelle: "Libérale" },
+};
+
+// Le régime dépend de la façon dont le prestataire a déclaré son activité à
+// l'URSSAF, pas seulement du métier : on propose celui du métier, il peut le
+// changer. Enseignement, formation, traduction et coaching sportif relèvent en
+// général du libéral ; le reste du catalogue, des services.
+const METIERS_LIBERAUX = /^(Professeur|Formateur|Interprète|Éducateur sportif)/;
+export const regimeDuMetier = (metier) => METIERS_LIBERAUX.test(String(metier || "")) ? "liberal" : "services";
+export const tauxCotisations = (regime, acre = false) =>
+  (TAUX_COTISATIONS[regime] || TAUX_COTISATIONS.services)[acre ? "acre" : "plein"];
+export const pourcentage = (t) => `${(Math.round(t * 1000) / 10).toString().replace(".", ",")} %`;
 // ── Prix « TTC » pour les particuliers, « HT » pour les professionnels ──
 //
 // Ce que le client paie est EXACTEMENT le montant affiché : aucune TVA n'est

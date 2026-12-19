@@ -3,7 +3,7 @@ import { supabase } from "../lib/supabase.js";
 import { enregistrerDocument, enregistrerReference, maPhoto, deposerPhoto } from "../lib/documents.js";
 import { VALIDATION_PRESTA } from "../constants/editeur.js";
 import { C, font, r } from "../constants/colors.js";
-import { ABONNEMENTS_PRESTA, prixClient, formatE, prixPlan, formatMontant } from "../constants/plans.js";
+import { ABONNEMENTS_PRESTA, prixClient, formatE, prixPlan, formatMontant, TAUX_COTISATIONS, regimeDuMetier, tauxCotisations, pourcentage } from "../constants/plans.js";
 import { SECTORS, METIERS, METIERS_TARIFS, DOCS_REQUIS, docsRequisPour, JOURS, PLAGES, LANGUES_LIST, NIVEAUX, COMPETENCES_PAR_SECTEUR, COMPETENCES_PAR_METIER, niveauGlobal, experienceGlobale } from "../constants/data.js";
 import { MAX_REFERENCES, referenceVivante, statutAffiche } from "../../api/_references_regles.js";
 import { titresNonCouverts, metiersDeclares, casierExige, casierValide } from "../../api/_qualifications.js";
@@ -554,6 +554,8 @@ export function PrestaOnboarding({ onComplete, onBack }) {
   const [docs,setDocs]=useState({});
   const [metiers,setMetiers]=useState([]);
   const [newMetier,setNewMetier]=useState({sector:"",metier:"",niveau:"Confirmé",experienceAns:2,certifs:"",tarifNet:12});
+  // Régime URSSAF choisi dans le simulateur ; null = celui du métier (regimeDuMetier).
+  const [regimeChoisi,setRegimeChoisi]=useState(null);
   const [langues,setLangues]=useState(["Français"]);
   const [bio,setBio]=useState("");
   const [dispos,setDispos]=useState({});
@@ -867,6 +869,7 @@ export function PrestaOnboarding({ onComplete, onBack }) {
             </p>
             <Select label="Secteur" options={SECTORS.map(s=>s.label)} value={SECTORS.find(s=>s.id===newMetier.sector)?.label||""} onChange={e=>{const s=SECTORS.find(x=>x.label===e.target.value);setNewMetier({...newMetier,sector:s?.id||"",metier:""}); }} />
             {newMetier.sector && <Select label="Métier" options={METIERS[newMetier.sector]||[]} value={newMetier.metier} onChange={e=>{
+              setRegimeChoisi(null);
               const tarif = METIERS_TARIFS[newMetier.sector]?.[e.target.value];
               setNewMetier({...newMetier, metier:e.target.value, tarifNet: tarif?.default || tarif?.min || 12});
             }} />}
@@ -939,7 +942,9 @@ export function PrestaOnboarding({ onComplete, onBack }) {
 
                   {/* Simulateur de charges auto-entrepreneur */}
                   {(() => {
-                    const charges = Math.round(net * 0.22 * 100) / 100;
+                    const regime = regimeChoisi || regimeDuMetier(newMetier.metier);
+                    const taux = tauxCotisations(regime);
+                    const charges = Math.round(net * taux * 100) / 100;
                     const netApres = Math.round((net - charges) * 100) / 100;
                     const scenarios = [
                       { label:"Prestation 4h",      gain: Math.round(netApres * 4 * 10) / 10 },
@@ -949,8 +954,16 @@ export function PrestaOnboarding({ onComplete, onBack }) {
                     return (
                       <div style={{ background:"rgba(16,217,143,0.06)", border:`1px solid ${C.success}25`, borderRadius:12, padding:"13px 14px", marginTop:12 }}>
                         <div style={{ fontWeight:800, color:C.text, fontSize:12, marginBottom:10 }}>🧮 Simulateur de charges auto-entrepreneur</div>
+                        <div style={{ fontSize:11, color:C.textSub, marginBottom:6 }}>Votre activité, telle que déclarée à l'URSSAF :</div>
+                        <div style={{ display:"flex", gap:6, marginBottom:10 }}>
+                          {Object.entries(TAUX_COTISATIONS).map(([id, t]) => (
+                            <button key={id} type="button" onClick={()=>setRegimeChoisi(id)} style={{ flex:1, padding:"7px 6px", borderRadius:8, border:`1px solid ${regime===id?C.success:"rgba(255,255,255,0.15)"}`, background:regime===id?`${C.success}1F`:"transparent", color:regime===id?C.success:C.textSub, fontSize:11, fontWeight:regime===id?700:500, cursor:"pointer", fontFamily:"inherit" }}>
+                              {t.libelle} ({pourcentage(t.plein)})
+                            </button>
+                          ))}
+                        </div>
                         <div style={{ display:"flex", justifyContent:"space-between", padding:"5px 0", borderBottom:`1px solid rgba(255,255,255,0.06)` }}>
-                          <span style={{ fontSize:12, color:C.textSub }}>Cotisations URSSAF (22%)</span>
+                          <span style={{ fontSize:12, color:C.textSub }}>Cotisations URSSAF ({pourcentage(taux)})</span>
                           <span style={{ fontSize:12, fontWeight:700, color:C.accent }}>− {formatE(charges)}</span>
                         </div>
                         <div style={{ display:"flex", justifyContent:"space-between", padding:"7px 0 8px", borderBottom:`1px solid rgba(255,255,255,0.06)` }}>
@@ -1362,15 +1375,14 @@ export function CvEditor({ cv, onChange, color }) {
   );
 }
 
-const TAUX_URSSAF = { bic: 0.123, bnc: 0.212 };
 
 function TarifSimulateur({ secteur, metier, tarifNet, color }) {
   const [open, setOpen]           = useState(false);
-  const [regime, setRegime]       = useState("bic");
+  const [regime, setRegime]       = useState(regimeDuMetier(metier));
   const [netSouhaite, setNetSouhaite] = useState(tarifNet || 13);
 
   const tarifInfo = secteur && metier ? METIERS_TARIFS[secteur]?.[metier] : null;
-  const taux      = TAUX_URSSAF[regime];
+  const taux      = tauxCotisations(regime);
   const tarifFact = netSouhaite / (1 - taux);
   const charges   = tarifFact - netSouhaite;
 
@@ -1418,7 +1430,7 @@ function TarifSimulateur({ secteur, metier, tarifNet, color }) {
 
             {/* Régime */}
             <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-              {[["bic", "BIC — Services (12,3 %)"], ["bnc", "BNC — Libéral (21,2 %)"]].map(([val, lbl]) => (
+              {Object.entries(TAUX_COTISATIONS).map(([val, t]) => [val, `${t.libelle} (${pourcentage(t.plein)})`]).map(([val, lbl]) => (
                 <button key={val} onClick={() => setRegime(val)} style={{ flex: 1, padding: "8px 6px", borderRadius: 8, border: `1px solid ${regime === val ? color || C.violet : C.border}`, background: regime === val ? `${color || C.violet}18` : "transparent", color: regime === val ? color || C.violet : C.textSub, fontSize: 10, fontWeight: regime === val ? 700 : 400, cursor: "pointer", fontFamily: "inherit", lineHeight: 1.4, textAlign: "center" }}>
                   {lbl}
                 </button>
@@ -1446,7 +1458,7 @@ function TarifSimulateur({ secteur, metier, tarifNet, color }) {
                 <span style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{formatMontant(netSouhaite)}/h</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                <span style={{ fontSize: 12, color: C.textSub }}>Charges URSSAF ({(taux * 100).toFixed(1)} %)</span>
+                <span style={{ fontSize: 12, color: C.textSub }}>Charges URSSAF ({pourcentage(taux)})</span>
                 <span style={{ fontSize: 13, fontWeight: 700, color: "#F25E5E" }}>+{formatMontant(charges)}/h</span>
               </div>
               <div style={{ height: 1, background: C.border, marginBottom: 8 }} />
