@@ -2302,6 +2302,12 @@ type dans la base** (`SELECT pg_typeof(id) FROM <table> LIMIT 1;`), jamais dans 
 
 **Les deux rôles ne suivent pas le même chemin.** C'est une source de confusion fréquente.
 
+**Inscription client en deux étapes** (avis du 19/12/2026, demande d'Alexandre) : identité,
+puis compte. L'étape « Vos besoins » (secteurs, fréquence, volume horaire, deux adresses) n'est
+plus demandée : l'adresse se donne à la réservation, qui l'exigeait déjà. Les comptes créés
+depuis n'ont donc ni `ville`, ni `code_postal`, ni `secteurs_besoins` à l'inscription ; le
+back-office affiche ces champs quand ils existent (comptes antérieurs) et sait s'en passer.
+
 **« Comment avez-vous connu ALANE ? »** (01/10/2026). Question **facultative**, posée à la
 dernière étape des deux inscriptions, client et prestataire. La propreté dominait les
 inscriptions de prestataires sans qu'on puisse dire pourquoi : aucun écran ne demandait d'où

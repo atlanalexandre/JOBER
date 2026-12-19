@@ -25,9 +25,10 @@ test.describe("inscription client", () => {
     expect(p, "le compte doit exister dans la base de recette").toBeTruthy();
     expect(p.role).toBe("client");
     expect(p.prenom).toBe("Camille");
-    // Perdus du 30/07 au 23/09/2026 : l'écriture du profil était refusée en bloc.
-    expect(p.ville, "la ville du formulaire est enregistrée").toBe("Paris");
-    expect(p.code_postal).toBe("75004");
+    // Depuis le 19/12/2026, l'inscription ne demande plus d'adresse : elle se
+    // donne à la réservation. Le profil est créé sans ville, sans erreur.
+    expect(p.ville ?? null, "aucune ville n'est plus demandée à l'inscription").toBe(null);
+    expect(p.code_postal ?? null).toBe(null);
     expect(p.meta, "user_metadata voyage dans chaque jeton : viser moins de 2 Ko (CLAUDE.md §1.1)").toBeLessThan(2048);
   });
 
