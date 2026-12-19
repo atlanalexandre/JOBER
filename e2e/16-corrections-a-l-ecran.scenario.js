@@ -49,16 +49,16 @@ test("urgence : le prix part du tarif du prestataire, le même de l'écran à la
   // Elle annonçait le tarif par défaut du métier + surcoût (17,50 €) quand la
   // réservation facturait 18,00 €.
   await page.getByText("Mode Urgence").click();
-  await expect(page.getByText(`+${formatMontant(surcout)} HT/h`).first()).toBeVisible();
+  await expect(page.getByText(`+${formatMontant(surcout)} TTC/h`).first()).toBeVisible();
   const ligne = page.getByText("Femme/Valet de chambre", { exact: true }).first().locator("xpath=..");
-  const prixListe = await ligne.getByText(/€ HT\/h/).first().innerText();
+  const prixListe = await ligne.getByText(/€ TTC\/h/).first().innerText();
   await page.getByText("Mode Urgence").click(); // on la désactive : l'écran du métier a son propre interrupteur
 
   await page.getByText("Femme/Valet de chambre").first().click();
   await expect(page.getByText("← Tous les métiers")).toBeVisible();
   await page.getByText("Mode Urgence").click();
   // Le surcoût s'affiche d'abord à sa valeur par défaut (2 €), le temps de lire le réglage.
-  await expect(page.getByText(`Surcoût urgence : +${surcout},00 € HT/h`)).toBeVisible();
+  await expect(page.getByText(`Surcoût urgence : +${surcout},00 € TTC/h`)).toBeVisible();
 
   // L'écran d'urgence : tarif standard DU PRESTATAIRE, surcoût, total.
   const detail = page.getByText("💶 Détail du tarif urgence").locator("xpath=..");
@@ -74,7 +74,7 @@ test("urgence : le prix part du tarif du prestataire, le même de l'écran à la
 
   // La réservation affiche le même tarif.
   await page.getByRole("button", { name: /Envoyer la prestation maintenant/ }).click();
-  await expect(page.getByText(`Tarif urgence : ${formatMontant(total)} HT/h`, { exact: false })).toBeVisible();
+  await expect(page.getByText(`Tarif urgence : ${formatMontant(total)} TTC/h`, { exact: false })).toBeVisible();
   await page.locator("textarea").fill("Scénario de recette — urgence");
   await page.getByRole("button", { name: /Continuer/ }).click();
   await page.getByText("J'ai lu et j'accepte les termes de ce contrat").locator("xpath=preceding-sibling::div[1]").click();
