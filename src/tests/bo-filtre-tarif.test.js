@@ -53,6 +53,13 @@ describe("tarifsDuProfil", () => {
   it("un libellé en texte en tête de liste ne fait pas passer tarif_net au métier suivant (relecture du 18/12/2026)", () => {
     const mixte = { metier: "Plongeur", tarif_net: 11, metiers_list: ["Plongeur", { metier: "Femme de chambre", tarifNet: 13 }] };
     expect(tarifsDuProfil(mixte, { metier: "Femme de chambre" })).toEqual([13]);
+    // Et le libellé en tête reçoit tarif_net, comme tout premier métier (relecture du 19/12/2026).
+    expect(tarifsDuProfil(mixte, { metier: "Plongeur" })).toEqual([11]);
+  });
+  it("un profil ancien dont la liste n'a que des libellés garde son taux (relecture du 19/12/2026)", () => {
+    const ancien = { metier: "Plongeur", tarif_net: 11, metiers_list: ["Plongeur"] };
+    expect(tarifsDuProfil(ancien)).toEqual([11]);
+    expect(tarifDansFourchette(ancien, "10", "12")).toBe(true);
   });
   it("un client, ou un taux absent, ne rend rien", () => {
     expect(tarifsDuProfil({ role: "client" })).toEqual([]);

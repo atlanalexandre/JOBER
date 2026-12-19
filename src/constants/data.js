@@ -719,10 +719,17 @@ export function metiersDuProfil(p) {
  */
 export function tarifsDuProfil(p, { secteur = "all", metier = "all" } = {}) {
   const brute = Array.isArray(p?.metiers_list) ? p.metiers_list : [];
+  // Un libellé en texte (profils anciens, `metiersDuProfil` les lit aussi) est
+  // une entrée sans taux propre : il garde son rang, et `tarif_net` lui revient
+  // s'il est le premier — les écarter vidait le filtre pour ces profils
+  // (relecture du 19/12/2026).
   const entrees = brute
-    .map((m, rang) => ({ m, rang }))
-    .filter(({ m }) => m && typeof m === "object")
-    .map(({ m, rang }) => ({ rang, secteur: m.sector || m.secteur || null, metier: m.metier || null, tarif: Number(m.tarifNet ?? m.tarif_net) }));
+    .map((m, rang) => typeof m === "string"
+      ? { rang, secteur: null, metier: m, tarif: NaN }
+      : (m && typeof m === "object"
+        ? { rang, secteur: m.sector || m.secteur || null, metier: m.metier || null, tarif: Number(m.tarifNet ?? m.tarif_net) }
+        : null))
+    .filter(Boolean);
   const principal = p?.metier || p?.jobTitle || null;
   // `tarif_net` est le taux du PREMIER métier de la liste : celui que
   // facturent l'attribution et la liste des clients, que l'écran du dossier
@@ -734,7 +741,7 @@ export function tarifsDuProfil(p, { secteur = "all", metier = "all" } = {}) {
   // le dossier le met à jour depuis le 18/12/2026). Le premier de la liste BRUTE :
   // un libellé en texte en tête n'a pas de taux, `tarif_net` ne passe pas au suivant.
   const tarifPrincipal = Number(p?.tarif_net);
-  if (brute.length > 0) {
+  if (entrees.length > 0) {
     const premier = entrees.find(e => e.rang === 0);
     if (premier && Number.isFinite(tarifPrincipal) && tarifPrincipal > 0) premier.tarif = tarifPrincipal;
   } else if (principal || p?.secteur) {
