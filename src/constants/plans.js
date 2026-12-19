@@ -130,3 +130,27 @@ export function appliquerPaliersCashback(paliers) {
   CASHBACK_TIERS.sort((a, b) => a.min - b.min);
   return change;
 }
+
+// ── Cotisations sociales d'un micro-entrepreneur (simulateurs du prestataire) ──
+//
+// Taux 2026, relevés sur urssaf.fr le 19/12/2026 : 21,2 % pour les prestations
+// de services commerciales ou artisanales (BIC), 25,6 % pour les activités
+// libérales (BNC, hors Cipav). Avec l'ACRE, la réduction est de 25 % pour une
+// activité commencée depuis le 1er juillet 2026 (décret n° 2026-69) : 15,9 % et
+// 19,2 %. Les simulateurs affichaient 22 % partout — ou 12,3 % (le taux de la
+// VENTE de marchandises) présenté comme celui des services — et une ACRE à 50 %.
+// Une seule table ici : les trois simulateurs la lisent.
+export const TAUX_COTISATIONS = {
+  services: { plein: 0.212, acre: 0.159, libelle: "Commerciale ou artisanale" },
+  liberal:  { plein: 0.256, acre: 0.192, libelle: "Libérale" },
+};
+
+// Le régime dépend de la façon dont le prestataire a déclaré son activité à
+// l'URSSAF, pas seulement du métier : on propose celui du métier, il peut le
+// changer. Enseignement, formation, traduction et coaching sportif relèvent en
+// général du libéral ; le reste du catalogue, des services.
+const METIERS_LIBERAUX = /^(Professeur|Formateur|Interprète|Éducateur sportif)/;
+export const regimeDuMetier = (metier) => METIERS_LIBERAUX.test(String(metier || "")) ? "liberal" : "services";
+export const tauxCotisations = (regime, acre = false) =>
+  (TAUX_COTISATIONS[regime] || TAUX_COTISATIONS.services)[acre ? "acre" : "plein"];
+export const pourcentage = (t) => `${(Math.round(t * 1000) / 10).toString().replace(".", ",")} %`;

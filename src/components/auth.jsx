@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../lib/supabase.js";
 import { C, font, r } from "../constants/colors.js";
-import { ABONNEMENTS_PRESTA, prixClient, formatE, formatMontant } from "../constants/plans.js";
+import { ABONNEMENTS_PRESTA, prixClient, formatE, formatMontant, TAUX_COTISATIONS, regimeDuMetier, tauxCotisations, pourcentage } from "../constants/plans.js";
 import { SECTORS, METIERS, METIERS_TARIFS, COMPETENCES_PAR_SECTEUR, COMPETENCES_PAR_METIER, JOURS, PLAGES, NIVEAUX, LANGUES_LIST, SOURCES_CONNAISSANCE, niveauGlobal, experienceGlobale } from "../constants/data.js";
 import { Btn, Input, PasswordStrength, EmailInput, Select, AddressAutocomplete, formatPhone, fetchOffreLancement } from "./ui.jsx";
 import { InfoQualificationMetier, PastilleQualification } from "./qualification-metier.jsx";
@@ -152,6 +152,8 @@ export function PrestaRegisterFlow({ onRegister, onBack, accentColor }) {
   const [connuPar, setConnuPar] = useState("");
   const [showCgpsModal, setShowCgpsModal] = useState(false);
   const [acreEnabled, setAcreEnabled] = useState(false);
+  // Régime URSSAF choisi dans le simulateur ; null = celui du métier (regimeDuMetier).
+  const [regimeChoisi, setRegimeChoisi] = useState(null);
   const [showAcreInfo, setShowAcreInfo] = useState(false);
   const [boPlans, setBoPlans] = useState(null);
   const [siretNum, setSiretNum] = useState("");
@@ -473,6 +475,7 @@ export function PrestaRegisterFlow({ onRegister, onBack, accentColor }) {
             </p>
             <Select label="Secteur" options={SECTORS.map(s=>s.label)} value={SECTORS.find(s=>s.id===newMetier.sector)?.label||""} onChange={e=>{const s=SECTORS.find(x=>x.label===e.target.value);setNewMetier({...newMetier,sector:s?.id||"",metier:""});}} />
             {newMetier.sector && <Select label="Métier" options={METIERS[newMetier.sector]||[]} value={newMetier.metier} onChange={e=>{
+              setRegimeChoisi(null);
               const tarif=METIERS_TARIFS[newMetier.sector]?.[e.target.value];
               setNewMetier({...newMetier, metier:e.target.value, tarifNet:tarif?.default||tarif?.min||12});
             }} />}
@@ -505,7 +508,8 @@ export function PrestaRegisterFlow({ onRegister, onBack, accentColor }) {
                   </div>
                   {/* Simulateur de charges auto-entrepreneur */}
                   {(()=>{
-                    const taux = acreEnabled ? 0.11 : 0.22;
+                    const regime = regimeChoisi || regimeDuMetier(newMetier.metier);
+                    const taux = tauxCotisations(regime, acreEnabled);
                     const charges = Math.round(net * taux * 100) / 100;
                     const netApres = Math.round((net - charges) * 100) / 100;
                     const scenarios = [
@@ -524,7 +528,7 @@ export function PrestaRegisterFlow({ onRegister, onBack, accentColor }) {
                                 <button onClick={()=>setShowAcreInfo(false)} style={{ background:"rgba(255,255,255,0.1)", border:"none", borderRadius:8, width:32, height:32, color:C.text, cursor:"pointer", fontSize:16 }}>×</button>
                               </div>
                               <div style={{ color:C.textSub, fontSize:13, lineHeight:1.7, marginBottom:14 }}>
-                                L'ACRE (Aide aux Créateurs et Repreneurs d'Entreprise) réduit de <strong style={{ color:"#10D98F" }}>50%</strong> tes cotisations sociales pendant les <strong style={{ color:C.text }}>12 premiers mois</strong> d'activité, soit <strong style={{ color:"#10D98F" }}>11% au lieu de 22%</strong>.
+                                L'ACRE (Aide aux Créateurs et Repreneurs d'Entreprise) réduit de <strong style={{ color:"#10D98F" }}>25 %</strong> tes cotisations sociales jusqu'à la <strong style={{ color:C.text }}>fin du 3e trimestre civil</strong> qui suit le début d'activité, pour une activité commencée depuis le 1er juillet 2026 : par exemple <strong style={{ color:"#10D98F" }}>15,9 % au lieu de 21,2 %</strong> pour une activité commerciale ou artisanale.
                               </div>
                               <div style={{ fontWeight:700, color:C.text, fontSize:13, marginBottom:8 }}>✅ Tu y as droit si tu es :</div>
                               {[
@@ -542,13 +546,22 @@ export function PrestaRegisterFlow({ onRegister, onBack, accentColor }) {
                               ))}
                               <div style={{ background:"rgba(240,180,41,0.1)", border:"1px solid rgba(240,180,41,0.3)", borderRadius:10, padding:"12px 14px", marginTop:14 }}>
                                 <div style={{ fontWeight:700, color:"#F0B429", fontSize:12, marginBottom:4 }}>⚠️ Important</div>
-                                <div style={{ color:C.textSub, fontSize:12, lineHeight:1.6 }}>La demande d'ACRE doit être faite dans les <strong style={{ color:C.text }}>45 jours</strong> suivant la création de l'auto-entreprise, auprès de l'URSSAF. Elle n'est pas automatique.</div>
+                                <div style={{ color:C.textSub, fontSize:12, lineHeight:1.6 }}>La demande d'ACRE doit être faite dans les <strong style={{ color:C.text }}>60 jours</strong> suivant la création de l'auto-entreprise, auprès de l'URSSAF. Elle n'est pas automatique.</div>
                               </div>
                             </div>
                           </div>
                         )}
                         <div style={{ background:"rgba(16,217,143,0.06)", border:`1px solid rgba(16,217,143,0.2)`, borderRadius:10, padding:"12px 14px", marginTop:10 }}>
                           <div style={{ fontWeight:800, color:C.text, fontSize:12, marginBottom:8 }}>🧮 Simulateur de charges auto-entrepreneur</div>
+                          {/* Régime déclaré à l'URSSAF : celui du métier par défaut, modifiable. */}
+                          <div style={{ fontSize:11, color:C.textSub, marginBottom:6 }}>Votre activité, telle que déclarée à l'URSSAF :</div>
+                          <div style={{ display:"flex", gap:6, marginBottom:10 }}>
+                            {Object.entries(TAUX_COTISATIONS).map(([id, t]) => (
+                              <button key={id} type="button" onClick={()=>setRegimeChoisi(id)} style={{ flex:1, padding:"7px 6px", borderRadius:8, border:`1px solid ${regime===id?"#10D98F":"rgba(255,255,255,0.15)"}`, background:regime===id?"rgba(16,217,143,0.12)":"transparent", color:regime===id?"#10D98F":C.textSub, fontSize:11, fontWeight:regime===id?700:500, cursor:"pointer", fontFamily:"inherit" }}>
+                                {t.libelle} ({pourcentage(t.plein)})
+                              </button>
+                            ))}
+                          </div>
                           {/* Toggle ACRE */}
                           <div onClick={()=>setAcreEnabled(v=>!v)} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", background:"rgba(255,255,255,0.04)", borderRadius:8, padding:"8px 10px", marginBottom:10, cursor:"pointer" }}>
                             <div style={{ display:"flex", alignItems:"center", gap:8 }}>
@@ -559,9 +572,9 @@ export function PrestaRegisterFlow({ onRegister, onBack, accentColor }) {
                               <div style={{ position:"absolute", top:2, left:acreEnabled?18:2, width:16, height:16, borderRadius:"50%", background:"#fff", transition:"left 0.2s" }} />
                             </div>
                           </div>
-                          {acreEnabled && <div style={{ fontSize:11, color:"#10D98F", fontWeight:600, marginBottom:8, textAlign:"center" }}>✓ Taux réduit ACRE : 11% (12 premiers mois)</div>}
+                          {acreEnabled && <div style={{ fontSize:11, color:"#10D98F", fontWeight:600, marginBottom:8, textAlign:"center" }}>✓ Taux réduit ACRE : {pourcentage(taux)} (environ la première année)</div>}
                           <div style={{ display:"flex", justifyContent:"space-between", padding:"4px 0", borderBottom:`1px solid rgba(255,255,255,0.06)` }}>
-                            <span style={{ fontSize:11, color:C.textSub }}>Cotisations URSSAF ({acreEnabled?"11%":"22%"})</span>
+                            <span style={{ fontSize:11, color:C.textSub }}>Cotisations URSSAF ({pourcentage(taux)})</span>
                             <span style={{ fontSize:11, fontWeight:700, color:"#F25E5E" }}>− {formatE(charges)}</span>
                           </div>
                           <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 0 8px", borderBottom:`1px solid rgba(255,255,255,0.06)` }}>
