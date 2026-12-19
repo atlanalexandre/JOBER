@@ -5,7 +5,7 @@ import { enregistrerDocument } from "../lib/documents.js";
 import { C, font, r, shadow } from "../constants/colors.js";
 import { calculerFrais } from "../../api/_montant.js";
 import { libelleStatut, couleurStatut, ONGLETS_PRESTATIONS } from "../lib/statuts.js";
-import { CASHBACK_TIERS, getCashbackTier, tauxCashback, calcCashback, ABONNEMENTS_PRESTA, prixClient, formatE, formatMontant, isLaunchPhase, FRAIS_MER, prixAnnuel, REMISE_ANNUELLE } from "../constants/plans.js";
+import { CASHBACK_TIERS, getCashbackTier, tauxCashback, calcCashback, ABONNEMENTS_PRESTA, prixClient, formatE, formatMontant, isLaunchPhase, FRAIS_MER, prixAnnuel, REMISE_ANNUELLE , mentionTaxe } from "../constants/plans.js";
 import { SECTORS, METIERS, METIERS_TARIFS, FR_CITY_COORDS, PROVIDERS_CACHE_TTL, cpToCoords, DOCS_REQUIS_CLIENT_PRO, correspondRecherche, metiersDuProfil, cleVille } from "../constants/data.js";
 import { defilerVersElement, defilerEnBas } from "../lib/defiler.js";
 import { CONTRAT_CADRE_PRO, VERSION_CONTRAT_CADRE } from "../constants/contrat-cadre-pro.js";
@@ -1257,7 +1257,7 @@ export function HomeScreen({ onNavigate, notifCount=0 }) {
           <div style={{ flex:1 }}>
             <div style={{ fontWeight:600, fontSize:13.5, color: urgentMode ? C.accent : C.text, lineHeight:1.2 }}>Mode urgence</div>
             <div style={{ fontSize:11.5, color:C.textSub, marginTop:2 }}>
-              {urgentMode ? "Actif — sous 1h · +2€ HT/h" : "Trouvez un prestataire dans l’heure"}
+              {urgentMode ? "Actif — sous 1h · surcoût affiché avant paiement" : "Trouvez un prestataire dans l’heure"}
             </div>
           </div>
           <div style={{ width:42, height:24, borderRadius:99, padding:2, background: urgentMode ? C.accent : "rgba(255,255,255,0.1)", border:`1px solid ${urgentMode ? `${C.accent}55` : C.border}`, transition:"all .25s", flexShrink:0 }}>
@@ -1482,7 +1482,7 @@ export function HomeScreen({ onNavigate, notifCount=0 }) {
                 </div>
                 <div style={{ textAlign:"right", flexShrink:0 }}>
                   <div style={{ fontFamily:font.display, fontWeight:700, fontSize:15, color:violetLite, lineHeight:1 }}>{p.hourlyRate}</div>
-                  <div style={{ fontSize:10, color:C.textMuted, marginTop:4 }}>HT/h</div>
+                  <div style={{ fontSize:10, color:C.textMuted, marginTop:4 }}>{mentionTaxe()}/h</div>
                 </div>
               </div>
             ))
@@ -1659,7 +1659,7 @@ function mapperPrestataires(prestataires) {
       sector:       p.secteur,
       jobTitle:     p.metier,
       rateNum,
-      hourlyRate:   `${rateNum.toFixed(2).replace(".", ",")} € HT/h`,
+      hourlyRate:   `${formatMontant(rateNum)} ${mentionTaxe()}/h`,
       available:             p.dispo_immediat !== false && !(p.trial_exhausted && (p.plan_abonnement || "free") === "free"),
       // Lu par l'accueil (« pros dispo maintenant », « Dispo maintenant ») : le
       // champ n'était pas repris ici, si bien que l'accueil affichait toujours 0
@@ -1962,7 +1962,7 @@ export function SectorDetailScreen({ sector, onNavigate, clientCoords }) {
     const base = tarifsReels.length ? Math.min(...tarifsReels) : (tarif ? prixClient(tarif.default, s.id) : 12);
     const des = tarifsReels.length > 1 && Math.max(...tarifsReels) > base;
     const price = urgentMode ? base + (surcharge ?? 0) : base;
-    return { name, rate:`${des ? "dès " : ""}${formatMontant(price)} HT/h`, count, availCount, base, price };
+    return { name, rate:`${des ? "dès " : ""}${formatMontant(price)} ${mentionTaxe()}/h`, count, availCount, base, price };
   });
 
   // Point de référence : la position du client si elle est connue, sinon son
@@ -2048,7 +2048,7 @@ export function SectorDetailScreen({ sector, onNavigate, clientCoords }) {
             background: urgentMode ? "rgba(255,255,255,0.25)" : `${C.accent}18`,
             color: urgentMode ? C.white : C.accent,
             borderRadius:6, padding:"1px 8px", fontSize:11, fontWeight:700,
-          }}>{surcharge == null ? "…" : `+${formatMontant(surcharge)} HT/h`}</span>
+          }}>{surcharge == null ? "…" : `+${formatMontant(surcharge)} ${mentionTaxe()}/h`}</span>
         </div>
         <div style={{ fontSize:12, color:urgentMode?"rgba(255,255,255,0.75)":C.gray, marginTop:2 }}>
           {urgentMode
@@ -2075,7 +2075,7 @@ export function SectorDetailScreen({ sector, onNavigate, clientCoords }) {
         <div style={{ fontSize:40, marginBottom:8 }}>{s.icon}</div>
         <h2 style={{ color:C.white, fontSize:26, fontWeight:800, margin:"0 0 4px", fontFamily:font.display }}>{s.label}</h2>
         <p style={{ color:"rgba(255,255,255,0.75)", fontSize:14, margin:0 }}>
-          {chargement ? "Recherche des prestataires…" : `${providers.filter(p=>p.sector===s.id).length} prestataires · ${providers.filter(p=>p.sector===s.id&&p.available).length} disponibles`} · <strong>Prix HT</strong>
+          {chargement ? "Recherche des prestataires…" : `${providers.filter(p=>p.sector===s.id).length} prestataires · ${providers.filter(p=>p.sector===s.id&&p.available).length} disponibles`} · <strong>Prix {mentionTaxe()}</strong>
         </p>
       </div>
 
@@ -2231,13 +2231,13 @@ export function SectorDetailScreen({ sector, onNavigate, clientCoords }) {
                 {urgentMode && <Badge color={C.accent} small>🚨 Urgence</Badge>}
               </div>
               <div style={{ textAlign:"right" }}>
-                <div style={{ fontWeight:800, color:urgentMode?C.accent:C.violet, fontSize:14 }}>{formatMontant(urgentMode ? urgentPrice : basePrice)} HT/h</div>
-                {urgentMode && <div style={{ color:C.textSub, fontSize:11, textDecoration:"line-through" }}>{formatMontant(tarifStandardUrgence)} HT/h</div>}
+                <div style={{ fontWeight:800, color:urgentMode?C.accent:C.violet, fontSize:14 }}>{formatMontant(urgentMode ? urgentPrice : basePrice)} {mentionTaxe()}/h</div>
+                {urgentMode && <div style={{ color:C.textSub, fontSize:11, textDecoration:"line-through" }}>{formatMontant(tarifStandardUrgence)} {mentionTaxe()}/h</div>}
               </div>
             </div>
             {urgentMode && (
               <div style={{ background:`${C.accent}15`, borderRadius:8, padding:"8px 10px", fontSize:12, color:C.text, lineHeight:1.5 }}>
-                🚀 <strong>Surcoût urgence : +{formatMontant(surcharge ?? 0)} HT/h</strong> — visible et accepté lors du récapitulatif de réservation avant paiement.
+                🚀 <strong>Surcoût urgence : +{formatMontant(surcharge ?? 0)} {mentionTaxe()}/h</strong> — visible et accepté lors du récapitulatif de réservation avant paiement.
               </div>
             )}
           </div>
@@ -2258,9 +2258,9 @@ export function SectorDetailScreen({ sector, onNavigate, clientCoords }) {
               <div style={{ background:`${C.accentGold}15`, border:`1px solid ${C.accentGold}44`, borderRadius:12, padding:"12px 14px", marginBottom:20, textAlign:"left" }}>
                 <div style={{ fontWeight:800, color:C.text, fontSize:13, marginBottom:6 }}>💶 Détail du tarif urgence</div>
                 {[
-                  ["Tarif standard", `${formatMontant(tarifStandardUrgence)} HT/h`],
-                  ["Surcoût urgence", `+${formatMontant(surcharge ?? 0)} HT/h`],
-                  ["Tarif urgence total", `${formatMontant(urgentPrice)} HT/h`],
+                  ["Tarif standard", `${formatMontant(tarifStandardUrgence)} ${mentionTaxe()}/h`],
+                  ["Surcoût urgence", `+${formatMontant(surcharge ?? 0)} ${mentionTaxe()}/h`],
+                  ["Tarif urgence total", `${formatMontant(urgentPrice)} ${mentionTaxe()}/h`],
                 ].map(([l,v],i)=>(
                   <div key={i} style={{ display:"flex", justifyContent:"space-between", padding:"5px 0", borderBottom:i<2?`1px solid ${C.grayLight}`:"none" }}>
                     <span style={{ fontSize:12, color:C.textSub }}>{l}</span>
@@ -2383,9 +2383,9 @@ export function SectorDetailScreen({ sector, onNavigate, clientCoords }) {
             </>
           )}
 
-          {/* Note HT */}
+          {/* Note sur les taxes */}
           <div style={{ background:C.bg, border:`1px solid ${C.border}`, borderRadius:10, padding:"10px 14px", marginTop:8, fontSize:11, color:C.textSub, textAlign:"center" }}>
-            💡 Tous les prix sont <strong>hors taxes (HT)</strong>. TVA 20% selon votre statut fiscal.
+            💡 {mentionTaxe() === "TTC" ? <>Prix <strong>toutes taxes comprises (TTC)</strong> : le montant affiché est celui que vous payez.</> : <>Prix <strong>hors taxes (HT)</strong> : aucune TVA n'est ajoutée à la réservation.</>}
           </div>
         </>}
 
@@ -2720,7 +2720,7 @@ export function ProfileScreen({ provider, onNavigate, onBack }) {
           const rateNum = prixClient(found.tarif_net||12, found.secteur||"divers");
           setEnriched({
             jobTitle:    found.metier    || "",
-            hourlyRate:  `${rateNum.toFixed(2).replace(".",",")} € HT/h`,
+            hourlyRate:  `${formatMontant(rateNum)} ${mentionTaxe()}/h`,
             rateNum,
             bio:         found.bio       || null,
             langues:     Array.isArray(found.langues) ? found.langues : [],
@@ -3343,7 +3343,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
             <div style={{ width:44, height:44, borderRadius:12, background:`${p.color}22`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:24, flexShrink:0 }}>{p.avatar}</div>
             <div style={{ flex:1 }}>
               <div style={{ fontWeight:700, color:C.text, fontSize:14 }}>{p.name}</div>
-              <div style={{ color:C.textSub, fontSize:12 }}>{p.jobTitle||p.role} · {formatMontant(tarifHoraire)} HT/h</div>
+              <div style={{ color:C.textSub, fontSize:12 }}>{p.jobTitle||p.role} · {formatMontant(tarifHoraire)} {mentionTaxe()}/h</div>
             </div>
             {isUrgent && <Badge color={C.accent} small>🚨 Urgence</Badge>}
           </div>
@@ -3486,7 +3486,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
               <span style={{ fontSize:22, fontWeight:800, color:C.violet }}>{hours}h{missionType==="range"?" / jour":""}</span>
               <div style={{ textAlign:"right" }}>
-                <div style={{ fontWeight:800, color:isUrgent?C.accent:C.violet, fontSize:16 }}>{formatMontant(totalParJour)} HT{missionType==="range"?"/jour":""}</div>
+                <div style={{ fontWeight:800, color:isUrgent?C.accent:C.violet, fontSize:16 }}>{formatMontant(totalParJour)} {mentionTaxe()}{missionType==="range"?"/jour":""}</div>
                 <div style={{ color:C.textMuted, fontSize:11, marginTop:1 }}>+ {formatMontant(fraisMission)} frais = <span style={{ color:C.accentGold, fontWeight:700 }}>{totalGlobal} € total</span></div>
                 {missionType==="range" && nbJours > 1 && (
                   <div style={{ color:C.accentGold, fontSize:12, fontWeight:700 }}>Total : {totalGlobal} € ({nbJours}j)</div>
@@ -3500,7 +3500,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
             </div>
             {isUrgent && (
               <div style={{ marginTop:10, background:`${C.accentGold}15`, borderRadius:8, padding:"8px 10px", fontSize:11, color:C.text }}>
-                💶 Tarif urgence : <strong>{formatMontant(tarifHoraire)} HT/h</strong> (tarif du prestataire + {formatMontant(surcoutUrgence ?? 0)} de surcoût urgence)
+                💶 Tarif urgence : <strong>{formatMontant(tarifHoraire)} {mentionTaxe()}/h</strong> (tarif du prestataire + {formatMontant(surcoutUrgence ?? 0)} de surcoût urgence)
               </div>
             )}
           </div>
@@ -3526,7 +3526,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                 color:"#fff", fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"inherit",
                 display:"flex", alignItems:"center", justifyContent:"center", gap:8,
               }}>
-                🚨 Activer le mode urgence (+2€ HT/h)
+                🚨 Activer le mode urgence (+{surcoutUrgence == null ? "…" : formatMontant(surcoutUrgence)} {mentionTaxe()}/h)
               </button>
               <div style={{ fontSize:11, color:"rgba(240,180,41,0.7)", textAlign:"center", marginTop:8 }}>
                 Ou choisissez une date ultérieure
@@ -3672,10 +3672,10 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
               ["Heure de fin", (()=>{ const t = isUrgent ? urgentStartTime : (startTime||"08:00"); const [h,m] = t.split(":").map(Number); const endMin = h*60 + m + hours*60; return `${String(Math.floor(endMin/60)%24).padStart(2,"0")}:${String(endMin%60).padStart(2,"0")}`; })()],
               ...(missionType==="range" && nbJours>1 ? [["Durée totale", `${nbJours} jours × ${hours}h = ${hours*nbJours}h`]] : [["Durée", `${hours}h`]]),
               ...(!isUrgent && breakMin>0 ? [["Temps effectif", `${Math.floor((hours*60-breakMin)/60)}h${(hours*60-breakMin)%60>0?` ${(hours*60-breakMin)%60}min`:""}`]] : []),
-              ["Tarif HT/h", `${formatMontant(tarifHoraire)}${isUrgent?" (urgence)":""}`],
+              [`Tarif ${mentionTaxe()}/h`, `${formatMontant(tarifHoraire)}${isUrgent?" (urgence)":""}`],
               // Écart réel entre le tarif facturé et le tarif du prestataire. Le
               // libellé était figé à « +2,00 € » quel que soit le surcoût appliqué.
-              ...(isUrgent && tarifHoraire > baseRate ? [["dont surcoût urgence",`+${formatMontant(tarifHoraire - baseRate)} HT/h`]] : []),
+              ...(isUrgent && tarifHoraire > baseRate ? [["dont surcoût urgence",`+${formatMontant(tarifHoraire - baseRate)} ${mentionTaxe()}/h`]] : []),
               ["Lieu", [adresse, cp, ville].filter(Boolean).join(", ")||"—"],
             ].map(([l,v])=>(
               <div key={l} style={{ display:"flex", justifyContent:"space-between", padding:"8px 0", borderBottom:`1px solid ${C.border}` }}>
@@ -3684,7 +3684,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
               </div>
             ))}
             <div style={{ display:"flex", justifyContent:"space-between", padding:"8px 0", borderBottom:`1px solid ${C.border}` }}>
-              <span style={{ color:C.textSub, fontSize:13 }}>Sous-total HT {missionType==="range" && nbJours>1 && <span style={{ color:C.textMuted, fontSize:11 }}>({nbJours}j)</span>}</span>
+              <span style={{ color:C.textSub, fontSize:13 }}>Sous-total {mentionTaxe()} {missionType==="range" && nbJours>1 && <span style={{ color:C.textMuted, fontSize:11 }}>({nbJours}j)</span>}</span>
               <span style={{ fontWeight:600, color:C.text, fontSize:13 }}>{formatMontant(totalHT)}</span>
             </div>
             <div style={{ display:"flex", justifyContent:"space-between", padding:"8px 0", borderBottom:`1px solid ${C.border}` }}>
@@ -4177,8 +4177,8 @@ export function TrackingScreen({ provider, missionId, onNavigate, clientCoords: 
                   ["Heure", contractMissionData?.heure_debut || "—"],
                   ["Durée", contractMissionData?.hours ? `${contractMissionData.hours}h` : "—"],
                   ["Lieu", [contractMissionData?.adresse, contractMissionData?.ville].filter(Boolean).join(", ") || "—"],
-                  ["Tarif horaire", contractMissionData?.tarif_horaire ? `${Number(contractMissionData.tarif_horaire).toFixed(2).replace(".", ",")} € HT/h` : "—"],
-                  ["Montant total", contractMissionData?.montant_total ? `${Number(contractMissionData.montant_total).toFixed(2).replace(".", ",")} € HT` : "—"],
+                  ["Tarif horaire", contractMissionData?.tarif_horaire ? `${Number(contractMissionData.tarif_horaire).toFixed(2).replace(".", ",")} € ${mentionTaxe()}/h` : "—"],
+                  ["Montant total", contractMissionData?.montant_total ? `${Number(contractMissionData.montant_total).toFixed(2).replace(".", ",")} € ${mentionTaxe()}` : "—"],
                 ].map(([label, value]) => (
                   <div key={label} style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", borderBottom:"1px solid rgba(255,255,255,0.06)", paddingBottom:8 }}>
                     <span style={{ color:C.textSub, fontSize:13 }}>{label}</span>
@@ -6135,7 +6135,7 @@ export function LegalScreen({ type, onBack }) {
       sections:[
         { title:"Préambule", text:"Le présent contrat est conclu entre ALANE (la plateforme), le prestataire auto-entrepreneur et le client. Il régit les conditions d'exécution de la prestation définie lors de la réservation." },
         { title:"Article 1 — Objet du contrat", text:"Le présent contrat a pour objet la réalisation par le prestataire d'une prestation de services à la personne ou aux entreprises, dans le secteur et pour le métier définis au moment de la réservation sur la plateforme ALANE." },
-        { title:"Article 2 — Description de la prestation", text:"La prestation comprend : le métier et secteur sélectionnés lors de la réservation, la date et l'heure de début confirmées, la durée exprimée en heures, l'adresse d'intervention, le tarif horaire HT tel qu'affiché. Ces éléments sont consignés dans le récapitulatif de réservation accessible dans l'historique." },
+        { title:"Article 2 — Description de la prestation", text:"La prestation comprend : le métier et secteur sélectionnés lors de la réservation, la date et l'heure de début confirmées, la durée exprimée en heures, l'adresse d'intervention, le tarif horaire tel qu'affiché. Ces éléments sont consignés dans le récapitulatif de réservation accessible dans l'historique." },
         // Articles 2 et 4 à 10 remplacés par un renvoi aux CGPS, qui font foi
         // (décision d'Alexandre du 01/10/2026) : ils en recopiaient des extraits,
         // et deux de ces copies promettaient une recherche de remplaçant que ni
@@ -7915,7 +7915,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                 <div style={{ fontSize:32, marginBottom:8 }}>🎉</div>
                 <div style={{ fontWeight:700, color:C.text, fontSize:15, marginBottom:4 }}>Prestation validée !</div>
                 <div style={{ color:C.textSub, fontSize:13, marginBottom:12 }}>
-                  Montant : <strong style={{ color:C.text }}>{completedResult.montantTotal?.toFixed(2).replace(".",",")} € HT</strong>
+                  Montant : <strong style={{ color:C.text }}>{formatMontant(completedResult.montantTotal)} {mentionTaxe()}</strong>
                 </div>
                 <div style={{ background:`${C.accentGold}20`, border:`1px solid ${C.accentGold}40`, borderRadius:10, padding:"12px" }}>
                   <div style={{ color:C.accentGold, fontWeight:700, fontSize:16 }}>+{completedResult.cashbackEarned?.toFixed(2).replace(".",",")} € cashback</div>
@@ -7935,7 +7935,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
             <div style={{ marginTop:20 }}>
               <div style={{ background:`${C.success}12`, border:`1px solid ${C.success}30`, borderRadius:14, padding:"14px", textAlign:"center", marginBottom:10 }}>
                 <div style={{ color:C.success, fontWeight:700, fontSize:14 }}>✅ Prestation terminée et validée</div>
-                {selected.montant_total > 0 && <div style={{ color:C.textSub, fontSize:12, marginTop:4 }}>Montant : {Number(selected.montant_total).toFixed(2).replace(".",",")} € HT</div>}
+                {selected.montant_total > 0 && <div style={{ color:C.textSub, fontSize:12, marginTop:4 }}>Montant : {Number(selected.montant_total).toFixed(2).replace(".",",")} € {mentionTaxe()}</div>}
               </div>
               {selected.prestataire_id && !ratedMissions.has(selected.id) && (
                 <button onClick={()=>onNavigate("rating", { id:selected.prestataire_id, name:prestaName||"Prestataire", avatar:"👷", color:C.violet, jobTitle:selected.metier||"Prestataire", _missionId:selected.id, _fromHistory:true })}
@@ -10138,7 +10138,7 @@ export function MissionBroadcastScreen({ prestation, onChoose, onCancel: quitter
                   </div>
                   <div>
                     <div style={{ fontWeight:800, color:C.success, fontSize:16 }}>{tarifLabel(p)}</div>
-                    <div style={{ color:C.textSub, fontSize:10, textAlign:"right" }}>{m.hours}h = {formatMontant((p.rateNum||0)*m.hours)} HT</div>
+                    <div style={{ color:C.textSub, fontSize:10, textAlign:"right" }}>{m.hours}h = {formatMontant((p.rateNum||0)*m.hours)} {mentionTaxe()}</div>
                   </div>
                 </div>
                 <div style={{ display:"flex", gap:8 }}>
