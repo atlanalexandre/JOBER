@@ -511,6 +511,11 @@ export function StripePaymentScreen({ amount, provider, description, missionId, 
       if (!stripe) return;
       stripeRef.current = stripe;
       const elements = stripe.elements({
+        // En français et dans la police du site, quelle que soit la langue du
+        // navigateur : le formulaire s'affichait avec une police à empattements,
+        // `inherit` ne traversant pas le cadre de Stripe (avis du 19/12/2026).
+        locale: "fr",
+        fonts: [{ cssSrc: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" }],
         mode: "payment",
         // LA CARTE, ET RIEN D'AUTRE.
         //
@@ -538,7 +543,7 @@ export function StripePaymentScreen({ amount, provider, description, missionId, 
           theme: "night",
           variables: {
             colorPrimary: "#7C6FE0", colorBackground: "#162547", colorText: "#e2e8f0",
-            colorDanger: "#f87171", fontFamily: "inherit", borderRadius: "11px",
+            colorDanger: "#f87171", fontFamily: "'Inter', system-ui, sans-serif", borderRadius: "11px",
           },
         },
       });
