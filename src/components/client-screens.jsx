@@ -9803,7 +9803,7 @@ export function AbonnementPrestaScreen({ onBack }) {
                       {(() => {
                         const benefice = (Math.round((96 - price) * 100) / 100).toFixed(2).replace(".", ",");
                         const socle = `1 prestation ≈ 96 € net · Abonnement = ${formatMontant(price)} · Bénéfice net dès prestation 1 : +${benefice} €`;
-                        return plan.id === "premium" ? socle : `${socle} · Position #1 + Accompagnement dédié`;
+                        return plan.id === "premium" ? socle : `${socle} · En tête des résultats + Accompagnement dédié`;
                       })()}
                     </span>
                   </div>
@@ -9812,7 +9812,7 @@ export function AbonnementPrestaScreen({ onBack }) {
               {plan.missions < 999 && active && (
                 <div style={{ marginTop:8 }}>
                   <div style={{ display:"flex", justifyContent:"space-between", fontSize:11, color:C.textSub, marginBottom:4 }}>
-                    <span>Prestations ce mois</span>
+                    <span>Jours de prestation ce mois</span>
                     <span style={{ color: missionsUsed >= plan.missions ? C.danger : C.success }}>{missionsUsed} / {plan.missions}</span>
                   </div>
                   <div style={{ background:"rgba(255,255,255,0.08)", borderRadius:99, height:4 }}>
