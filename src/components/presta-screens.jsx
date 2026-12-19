@@ -2436,7 +2436,7 @@ export function UpgradeNudge({ onNavigate, plan: planProp }) {
     return (
       <div onClick={() => onNavigate("abonnement_presta")} style={{ background:`linear-gradient(135deg,rgba(242,94,94,0.12),rgba(240,180,41,0.08))`, border:`1px solid rgba(242,94,94,0.4)`, borderRadius:r, padding:"13px 16px", marginBottom:14, cursor:"pointer", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
         <div>
-          <div style={{ fontWeight:700, color:"#F25E5E", fontSize:13 }}>⛔ Prestations gratuites épuisées</div>
+          <div style={{ fontWeight:700, color:"#F25E5E", fontSize:13 }}>⛔ Jours de prestation gratuits épuisés</div>
           <div style={{ color:C.textSub, fontSize:11, marginTop:2 }}>Votre quota gratuit a déjà été utilisé. Passez Premium pour accéder aux prestations.</div>
         </div>
         <span style={{ color:C.violet, fontWeight:700, fontSize:13 }}>{prixPlan("premium")}/mois ›</span>
@@ -3036,7 +3036,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                         {trialExhausted && userPlan === "free" ? (
                           <div style={{ background:`rgba(242,94,94,0.1)`, border:`1px solid rgba(242,94,94,0.35)`, borderRadius:10, padding:"12px 14px", textAlign:"center" }}>
                             <div style={{ color:"#F25E5E", fontWeight:700, fontSize:13, marginBottom:4 }}>⛔ Quota épuisé — acceptation impossible</div>
-                            <div style={{ color:"rgba(255,255,255,0.6)", fontSize:11, marginBottom:10 }}>Passez Premium pour accepter jusqu'à {quotaPremium()} prestations par mois</div>
+                            <div style={{ color:"rgba(255,255,255,0.6)", fontSize:11, marginBottom:10 }}>Passez Premium pour accepter jusqu'à {quotaPremium()} jours de prestation par mois</div>
                             <button onClick={()=>onNavigate&&onNavigate("abonnement_presta")} style={{ padding:"9px 18px", borderRadius:8, border:"none", background:C.violet, color:"#fff", fontWeight:700, fontSize:12, cursor:"pointer", fontFamily:"inherit" }}>
                               💎 Passer Premium — {prixPlan("premium")}/mois
                             </button>
@@ -4624,7 +4624,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
       return (
         <div style={{ background:"rgba(255,255,255,0.04)", border:`1px solid ${remaining===0?"#F25E5E44":C.border}`, borderRadius:12, padding:"10px 14px", marginBottom:14 }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
-            <span style={{ fontSize:12, color:C.textSub }}>Prestations ce mois</span>
+            <span style={{ fontSize:12, color:C.textSub }}>Jours de prestation ce mois</span>
             <span style={{ fontSize:12, fontWeight:700, color:remaining===0?"#F25E5E":C.text }}>{missionsUsedMonth}/{limit}</span>
           </div>
           <div style={{ height:5, borderRadius:99, background:"rgba(255,255,255,0.1)", overflow:"hidden" }}>
