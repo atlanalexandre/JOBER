@@ -48,21 +48,11 @@ export async function remplirInscriptionClient(page, { email, motDePasse = MOT_D
   await page.getByPlaceholder("06 12 34 56 78").fill(telephoneTest());
   await continuer(page);
 
-  // Étape 2 — besoins
-  await expect(page.getByText("ÉTAPE 2/3", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: /Propreté/ }).click();
-  await page.getByRole("button", { name: /^⏱ Ponctuel/ }).click();
-  await page.getByPlaceholder("12 rue de la Paix").first().fill("10 rue de Rivoli");
-  await page.getByPlaceholder("75001").first().fill("75004");
-  await page.getByPlaceholder("Paris").first().fill("Paris");
-  await page.getByRole("button", { name: /Moins de 8h/ }).click();
-  await page.getByPlaceholder("12 rue de la Paix").nth(1).fill("10 rue de Rivoli");
-  await page.getByPlaceholder("75001").nth(1).fill("75004");
-  await page.getByPlaceholder("Paris").nth(1).fill("Paris");
-  await continuer(page);
+  // L'étape « Vos besoins » n'existe plus depuis le 19/12/2026 : l'adresse
+  // se donne à la réservation.
 
-  // Étape 3 — compte
-  await expect(page.getByText("ÉTAPE 3/3", { exact: false })).toBeVisible();
+  // Étape 2 — compte
+  await expect(page.getByText("ÉTAPE 2/2", { exact: false })).toBeVisible();
   await cocherCgps(page);
   await page.locator('input[type="email"]').fill(email);
   await page.getByPlaceholder(/min\. 8 caractères/).fill(motDePasse);

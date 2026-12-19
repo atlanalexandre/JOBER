@@ -966,8 +966,16 @@ export function PrestaRegisterFlow({ onRegister, onBack, accentColor }) {
 }
 
 export function ClientRegisterFlow({ onRegister, onBack, accentColor }) {
-  const TOTAL = 3;
+  // L'étape « Vos besoins » (secteurs, fréquence, deux adresses) n'est plus
+  // demandée à l'inscription (avis du 19/12/2026, demande d'Alexandre) : le
+  // client donne l'adresse de la prestation à la réservation, qui la demande
+  // de toute façon. Les numéros d'étape internes restent (1 et 3).
+  const ETAPES = [1, 3];
+  const TOTAL = ETAPES.length;
   const [step, setStep] = useState(1);
+  const rang = ETAPES.indexOf(step) + 1;
+  const derniere = step === ETAPES[ETAPES.length - 1];
+  const precedente = () => { setError(""); setStep(ETAPES[Math.max(0, rang - 2)]); };
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [prenom, setPrenom] = useState("");
@@ -1039,7 +1047,7 @@ export function ClientRegisterFlow({ onRegister, onBack, accentColor }) {
   const handleNext = () => {
     const err = validateStep();
     if (err) { setError(err); return; }
-    setError(""); setStep(s => s + 1);
+    setError(""); setStep(ETAPES[Math.min(TOTAL - 1, rang)]);
   };
 
   const handleSubmit = async () => {
@@ -1054,7 +1062,7 @@ export function ClientRegisterFlow({ onRegister, onBack, accentColor }) {
         type_compte: typeCompte, societe_nom: societeNom||null, kbis: kbisNum||null,
         secteurs_besoins: secteursBesoins, metiers_besoins: metiersBesoins, frequence_besoins: frequence,
         lieux_intervention: lieuxIntervention.filter(l=>l.adresse.trim()||l.ville.trim()),
-        adresse: adresse||null, code_postal: codePostal||null, ville,
+        adresse: adresse||null, code_postal: codePostal||null, ville: ville||null,
         volume_horaire: volumeHoraire,
         // Pas d'IBAN ici : user_metadata voyage dans chaque jeton (CLAUDE.md §1.1,
         // RGPD art. 5.1.c). Il se renseigne depuis le profil, une fois connecté.
@@ -1151,18 +1159,18 @@ export function ClientRegisterFlow({ onRegister, onBack, accentColor }) {
   return (
     <div style={{ minHeight:"100%", background:`linear-gradient(160deg,#050E20,#0A1628,#162547)`, display:"flex", flexDirection:"column" }}>
       <div style={{ padding:"54px 24px 16px" }}>
-        <button onClick={step===1 ? onBack : ()=>{setError("");setStep(s=>s-1)}} style={{ background:"transparent", border:"none", color:C.textSub, cursor:"pointer", fontSize:13, marginBottom:16, display:"flex", alignItems:"center", gap:6, fontFamily:"inherit" }}>
+        <button onClick={step===1 ? onBack : precedente} style={{ background:"transparent", border:"none", color:C.textSub, cursor:"pointer", fontSize:13, marginBottom:16, display:"flex", alignItems:"center", gap:6, fontFamily:"inherit" }}>
           ← {step===1 ? "Retour à la connexion" : "Étape précédente"}
         </button>
         <div style={{ display:"flex", gap:4, marginBottom:16 }}>
           {Array.from({length:TOTAL},(_,i) => (
-            <div key={i} style={{ flex:1, height:3, borderRadius:2, background:i<step?accentColor:`${accentColor}25`, transition:"background 0.3s" }} />
+            <div key={i} style={{ flex:1, height:3, borderRadius:2, background:i<rang?accentColor:`${accentColor}25`, transition:"background 0.3s" }} />
           ))}
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:10 }}>
           <div style={{ width:38, height:38, borderRadius:10, background:`${accentColor}20`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:20 }}>{STEP_ICONS[step-1]}</div>
           <div>
-            <div style={{ color:C.textMuted, fontSize:11, letterSpacing:1, textTransform:"uppercase" }}>Étape {step}/{TOTAL} — Inscription Client</div>
+            <div style={{ color:C.textMuted, fontSize:11, letterSpacing:1, textTransform:"uppercase" }}>Étape {rang}/{TOTAL} — Inscription Client</div>
             <div style={{ color:C.text, fontSize:18, fontWeight:700, fontFamily:font.display }}>{STEP_TITLES[step-1]}</div>
           </div>
         </div>
@@ -1320,9 +1328,9 @@ export function ClientRegisterFlow({ onRegister, onBack, accentColor }) {
       </div>
 
       <div style={{ padding:"16px 24px 40px", display:"flex", gap:10 }}>
-        {step > 1 && <Btn variant="ghost" onClick={()=>{setError("");setStep(s=>s-1)}} style={{ flex:1 }}>← Retour</Btn>}
-        <Btn onClick={step===TOTAL?handleSubmit:handleNext} disabled={loading} style={{ flex:2, background:accentColor, boxShadow:`0 8px 24px ${accentColor}44`, padding:"14px" }}>
-          {step===TOTAL ? (loading?"Création…":"Créer mon compte →") : "Continuer →"}
+        {step > 1 && <Btn variant="ghost" onClick={precedente} style={{ flex:1 }}>← Retour</Btn>}
+        <Btn onClick={derniere?handleSubmit:handleNext} disabled={loading} style={{ flex:2, background:accentColor, boxShadow:`0 8px 24px ${accentColor}44`, padding:"14px" }}>
+          {derniere ? (loading?"Création…":"Créer mon compte →") : "Continuer →"}
         </Btn>
       </div>
 
