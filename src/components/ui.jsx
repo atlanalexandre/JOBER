@@ -3,7 +3,11 @@ import { appliquerPaliersCashback } from "../constants/plans.js";
 import { useState, useEffect, useRef } from "react";
 import { C, font, r, shadow } from "../constants/colors.js";
 
-export const Stars = ({ rating, size=13 }) => (
+// Sans aucune note, cinq étoiles vides lisaient « mal noté » : un prestataire
+// qui démarre est annoncé comme nouveau (avis du 19/12/2026).
+export const Stars = ({ rating, size=13 }) => !(Number(rating) > 0) ? (
+  <span style={{ fontSize:Math.max(10, size - 2), fontWeight:700, color:C.accentGold, background:"rgba(240,180,41,0.12)", borderRadius:99, padding:"1px 7px", whiteSpace:"nowrap" }}>✨ Nouveau sur ALANE</span>
+) : (
   <span style={{ fontSize:size, letterSpacing:1 }}>
     {[1,2,3,4,5].map(i=>(
       <span key={i} style={{ color:i<=Math.floor(rating)?C.accentGold:"rgba(255,255,255,0.12)" }}>★</span>

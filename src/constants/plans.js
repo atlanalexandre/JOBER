@@ -26,13 +26,13 @@ export const ABONNEMENTS_PRESTA = [
   // lancement — l'écran annonçait « 2/10 » à un prestataire déjà bloqué.
   { id:"free",    label:"Gratuit", price:0,  color:"#8B8FA8", icon:"🆓", missions:2,  popular:false,
     features:["2 jours de prestation/mois","Profil visible par les clients"],
-    locked:["8 jours de prestation/mois","Badge ✓ Certifié — les clients te font davantage confiance","Priorité dans les résultats de recherche"],
+    locked:["Badge ✓ Certifié — les clients te font davantage confiance","Priorité dans les résultats de recherche"],
     note:"🎁 Offre de lancement : 8 jours de prestation/mois offerts aux 100 premiers prestataires validés." },
   { id:"premium", label:"Premium", price:29.99, color:"#7C6FE0", icon:"💎", missions:8, popular:true,
     features:["8 jours de prestation/mois","Badge ✓ Certifié affiché sur ton profil — visible par tous les clients"],
     locked:["Badge 👑 Elite et mise en avant en tête des résultats"] },
   { id:"elite",   label:"Elite",   price:79.99, color:"#F0B429", icon:"👑", missions:999, popular:false,
-    features:["Prestations illimitées","Badge 👑 Elite — ton profil apparaît en tête des résultats","Classés en tête des résultats, devant les autres formules (ordre entre membres Elite selon la note et les avis)"],
+    features:["Prestations illimitées","Badge 👑 Elite affiché sur ton profil","Classés en tête des résultats, devant les autres formules"],
     locked:[],
     note:"Entre membres Elite, l'ordre dépend de la note moyenne et des avis clients." },
 ];

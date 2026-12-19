@@ -652,7 +652,7 @@ function PendingApprovalScreen({ onLogout, onApproved }) {
 
       <div style={{ background:"rgba(124,111,224,0.1)", border:"1px solid rgba(124,111,224,0.25)", borderRadius:14, padding:"14px 20px", marginBottom:24, width:"100%", maxWidth:320 }}>
         <div style={{ fontSize:11, color:"rgba(255,255,255,0.6)", marginBottom:4 }}>Notification envoyée à</div>
-        <div style={{ fontSize:14, fontWeight:700, color:"#fff" }}>{userEmail||"votre email"}</div>
+        <div style={{ fontSize:14, fontWeight:700, color:"#fff", overflowWrap:"anywhere" }}>{userEmail||"votre email"}</div>
         <div style={{ fontSize:11, color:"rgba(255,255,255,0.6)", marginTop:6 }}>Vérifiez vos spams si vous ne recevez rien</div>
       </div>
 
