@@ -38,7 +38,10 @@ test("décalage refusé puis interruption : l'heure non faite n'est rendue qu'un
   // L'interruption compte les heures depuis l'heure de début du jour : il en faut
   // trois derrière nous, aujourd'hui.
   const heureParis = Number(new Date().toLocaleTimeString("fr-FR", { ...PARIS, hour: "2-digit", hour12: false }));
-  test.skip(heureParis < 5, "il faut quatre heures écoulées depuis minuit, heure de Paris");
+  // Ni avant 5 h (il faut quatre heures écoulées depuis minuit), ni après 23 h : le
+  // scénario dure plusieurs minutes, et une prestation posée « aujourd'hui » à 23 h 55
+  // n'est plus du jour quand l'interruption arrive après minuit (recette du 19/12/2026).
+  test.skip(heureParis < 5 || heureParis >= 23, "il faut être entre 5 h et 23 h, heure de Paris");
 
   const { c, m, prix, tarif } = await decalageRefuse({ heures: 8 });
   expect((await paiementStripe(m.paymentIntent)).rembourse, "l'heure de retard rendue").toBe(centimes(tarif));
