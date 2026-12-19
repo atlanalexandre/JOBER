@@ -3,7 +3,7 @@ import { supabase } from "./lib/supabase.js";
 import { activerNotifications, estIOS, etatNotifications } from "./lib/push.js";
 import { pathForScreen, screenForPath, NEEDS_DATA, PUBLIC_SCREENS, AUTH_SCREENS } from "./lib/routes.js";
 import { C, font, r } from "./constants/colors.js";
-import { isLaunchPhase, getCashbackTier, tauxCashback, formatMontant } from "./constants/plans.js";
+import { isLaunchPhase, getCashbackTier, tauxCashback, formatMontant, definirTypeCompte } from "./constants/plans.js";
 import { CGU } from "./constants/cgu.js";
 import { SECTORS, METIERS } from "./constants/data.js";
 import { effacerPremiereVisite } from "./constants/premiere-visite.js";
@@ -1149,6 +1149,8 @@ export default function App() {
   const [profileStatus,setProfileStatus]=useState(undefined);
   const [role,setRole]=useState(null);
   const [supaUser,setSupaUser]=useState(null);
+  // « TTC » pour un particulier ou un visiteur, « HT » pour un professionnel (plans.js).
+  definirTypeCompte(supaUser?.user_metadata?.type_compte);
   const [trialExhausted,setTrialExhausted]=useState(false);
   const [profileLoaded,setProfileLoaded]=useState(false);
   const [prestaPlan,setPrestaPlan]=useState("free");

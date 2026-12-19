@@ -154,3 +154,14 @@ export const regimeDuMetier = (metier) => METIERS_LIBERAUX.test(String(metier ||
 export const tauxCotisations = (regime, acre = false) =>
   (TAUX_COTISATIONS[regime] || TAUX_COTISATIONS.services)[acre ? "acre" : "plein"];
 export const pourcentage = (t) => `${(Math.round(t * 1000) / 10).toString().replace(".", ",")} %`;
+// ── Prix « TTC » pour les particuliers, « HT » pour les professionnels ──
+//
+// Ce que le client paie est EXACTEMENT le montant affiché : aucune TVA n'est
+// ajoutée à la réservation. Pour un particulier, c'est donc le prix final,
+// toutes taxes comprises — et le droit de la consommation impose de le lui
+// présenter ainsi. Les écrans disaient « HT » à tout le monde, avec « TVA 20 %
+// selon votre statut fiscal », comme si une taxe pouvait s'ajouter (avis du
+// 19/12/2026). Un visiteur sans compte est traité en particulier.
+let comptePro = false;
+export const definirTypeCompte = (type) => { comptePro = type === "professionnel" || type === "entreprise"; };
+export const mentionTaxe = () => (comptePro ? "HT" : "TTC");
