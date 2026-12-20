@@ -58,8 +58,10 @@ test("client, confirmation exigée : écran de confirmation, profil complet en b
   const p = await profil(email);
   expect(p.role).toBe("client");
   expect(p.status).toBe("approved");
-  expect(p.ville).toBe("Paris");
-  expect(p.code_postal).toBe("75004");
+  // Depuis l'inscription en deux étapes (19/12/2026), la ville n'est plus demandée au
+  // client : elle se renseigne à la réservation.
+  expect(p.ville).toBeNull();
+  expect(p.code_postal).toBeNull();
 });
 
 test("le parrainage est rattaché par la base, même sans session", async ({ page }) => {
