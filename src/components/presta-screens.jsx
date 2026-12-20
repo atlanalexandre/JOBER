@@ -1473,7 +1473,7 @@ function TarifSimulateur({ secteur, metier, tarifNet, color }) {
             </div>
 
             <div style={{ fontSize: 10, color: C.textMuted, marginTop: 8, lineHeight: 1.5 }}>
-              * Taux 2024. N'inclut pas la CFE (~200–600 €/an) ni la TVA (franchise en base si CA &lt; 36 800 €).
+              * Taux 2026 de l'URSSAF. N'inclut pas la CFE (~200–600 €/an) ni la TVA (franchise en base si CA &lt; 37 500 €).
             </div>
           </div>
         )}
