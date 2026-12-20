@@ -18,4 +18,9 @@ describe("mention de taxe", () => {
     expect(src).not.toMatch(/ HT\/h|€ HT[`<"]|Prix HT|TVA 20% selon votre statut/);
     expect(src).not.toMatch(/\+2€ HT\/h/);
   });
+  it("la note sous les tarifs annonce les frais de service, sans promettre que le tarif est le total (20/12/2026)", () => {
+    const src = readFileSync(new URL("../components/client-screens.jsx", import.meta.url), "utf8");
+    expect(src).not.toMatch(/le montant affiché est celui que vous payez/);
+    expect(src).toMatch(/Les frais de service s'ajoutent au tarif horaire : ils sont affichés avant le paiement\./);
+  });
 });

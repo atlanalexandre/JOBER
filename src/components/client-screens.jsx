@@ -2385,7 +2385,7 @@ export function SectorDetailScreen({ sector, onNavigate, clientCoords }) {
 
           {/* Note sur les taxes */}
           <div style={{ background:C.bg, border:`1px solid ${C.border}`, borderRadius:10, padding:"10px 14px", marginTop:8, fontSize:11, color:C.textSub, textAlign:"center" }}>
-            💡 {mentionTaxe() === "TTC" ? <>Prix <strong>toutes taxes comprises (TTC)</strong> : le montant affiché est celui que vous payez.</> : <>Prix <strong>hors taxes (HT)</strong> : aucune TVA n'est ajoutée à la réservation.</>}
+            💡 {mentionTaxe() === "TTC" ? <>Prix <strong>toutes taxes comprises (TTC)</strong>.</> : <>Prix <strong>hors taxes (HT)</strong> : aucune TVA n'est ajoutée.</>} Les frais de service s'ajoutent au tarif horaire : ils sont affichés avant le paiement.
           </div>
         </>}
 
