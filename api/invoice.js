@@ -24,6 +24,17 @@ export function adressePostale(p) {
 }
 
 /**
+ * L'adresse du client sur la facture : celle de son profil, sinon celle de la
+ * prestation. Depuis l'inscription en deux étapes (19/12/2026), le client ne donne
+ * plus d'adresse à l'inscription mais à la réservation : son profil reste vide, et
+ * la facture — archivée telle quelle à sa première émission — partait sans adresse
+ * client, mention pourtant obligatoire (relecture du 20/12/2026).
+ */
+export function adresseDuClient(profil, mission) {
+  return adressePostale(profil) || adressePostale({ adresse: mission?.adresse, ville: mission?.ville });
+}
+
+/**
  * La série de factures d'UN prestataire (16/11/2026). Chaque prestataire est
  * l'émetteur de ses factures : sa numérotation doit être continue, sans trou
  * (art. 242 nonies A, annexe II au CGI). Une série unique pour toute la
@@ -279,9 +290,10 @@ async function produireFacture(mission, userId, { supabaseUrl, serviceRoleKey })
         clientName = [p.prenom, p.nom].filter(Boolean).join(" ");
         clientCompany = p.societe_nom || "";
         clientSiret = p.siret || "";
-        clientAdresse = adressePostale(p);
+        clientAdresse = adresseDuClient(p, mission);
       }
     }
+    if (!clientAdresse) clientAdresse = adresseDuClient(null, mission);
     if (authRes.ok) {
       const authUser = await authRes.json();
       clientEmail = authUser.email || "";
