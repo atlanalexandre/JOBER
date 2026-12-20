@@ -1792,6 +1792,12 @@ comptable, elle, subsiste.
 Les factures numérotées **avant** cette migration sont archivées au premier affichage suivant,
 avec une trace en journal : leur contenu a pu dériver entre-temps, mais il cesse de dériver.
 
+**Adresse du client** (20/12/2026). Le nom et l'adresse des deux parties sont obligatoires sur la
+facture. Depuis l'inscription client en deux étapes (19/12/2026), le profil du client n'a plus
+d'adresse : il la donne à la réservation. `adresseDuClient()` (`api/invoice.js`) prend donc
+l'adresse du profil, sinon celle de la prestation (`missions.adresse`, `missions.ville`). Sans ce
+repli, la première facture — archivée telle quelle — serait partie sans adresse client.
+
 **Numérotation — une série par prestataire** (16/11/2026). Chaque prestataire est l'émetteur de
 ses factures : sa numérotation doit être continue et sans trou (art. 242 nonies A, annexe II au
 CGI). La série commune à toute la plateforme (`platform_settings.invoice_sequence`,
