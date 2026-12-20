@@ -29,4 +29,11 @@ describe("taux de cotisations", () => {
     expect(ecrans).not.toMatch(/\* 0\.22\b|0\.11 : 0\.22|TAUX_URSSAF|BIC — Services \(12,3 %\)|\(22%\)/);
     expect(ecrans).not.toMatch(/45 jours<\/strong> suivant la création/);
   });
+  it("le simulateur du profil suit le métier chargé après son premier affichage (20/12/2026)", () => {
+    const src = readFileSync(new URL("../components/presta-screens.jsx", import.meta.url), "utf8");
+    // Aucun simulateur ne fige le régime au premier affichage, quand le métier n'est pas encore lu.
+    expect(src).not.toMatch(/useState\(regimeDuMetier\(/);
+    expect(src).toMatch(/const regime = regimeChoisi \|\| regimeDuMetier\(metier\);/);
+  });
 });
+

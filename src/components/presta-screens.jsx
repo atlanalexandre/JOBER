@@ -1378,7 +1378,11 @@ export function CvEditor({ cv, onChange, color }) {
 
 function TarifSimulateur({ secteur, metier, tarifNet, color }) {
   const [open, setOpen]           = useState(false);
-  const [regime, setRegime]       = useState(regimeDuMetier(metier));
+  // Le régime suit le métier tant que le prestataire n'en a pas choisi un : le métier
+  // arrive après le premier affichage (profil chargé ensuite), et un `useState` initial
+  // le figeait sur « commerciale ou artisanale » (relecture du 20/12/2026).
+  const [regimeChoisi, setRegime] = useState(null);
+  const regime = regimeChoisi || regimeDuMetier(metier);
   const [netSouhaite, setNetSouhaite] = useState(tarifNet || 13);
 
   const tarifInfo = secteur && metier ? METIERS_TARIFS[secteur]?.[metier] : null;
