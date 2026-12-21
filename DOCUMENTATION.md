@@ -5024,6 +5024,18 @@ demandes en attente sans le savoir. L'échec affiche désormais « Vos prestatio
 
 Ces résumés ont été remplacés le même jour par un renvoi aux CGPS (voir « Les contrats ne recopient plus les CGPS »).
 
+### « Prix total affiché avant paiement »
+
+**21/12/2026, décision d'Alexandre.** Le bandeau en haut de chaque page disait « Prix affiché =
+Prix réel ». Or la liste montre un tarif horaire, auquel la réservation ajoute les frais de
+service : seul le total affiché avant le paiement est le prix payé. Le bandeau, la page
+d'accueil, la connexion client et le conseil de réservation (`ui.jsx`) disent désormais « prix
+total affiché avant paiement ». Le bandeau dit simplement « ALANE · Prix total affiché avant paiement » :
+avec « Tarif transparent », il passait sur deux lignes sur téléphone. Les écrans d'abonnement des prestataires gardent « prix affiché =
+prix réel » : un abonnement coûte exactement son prix. Le texte du bandeau sert aussi de repère
+de chargement à la recette (`ouvrir()` de `e2e/parcours.js`) : les deux changent ensemble.
+`src/tests/bandeau-prix-total.test.js` le vérifie.
+
 ### FAQ client : aucune promesse contre la requalification
 
 **21/12/2026, sur l'avis d'une avocate transmis par Alexandre.** Deux réponses de la FAQ client
