@@ -1797,6 +1797,10 @@ facture. Depuis l'inscription client en deux étapes (19/12/2026), le profil du 
 d'adresse : il la donne à la réservation. `adresseDuClient()` (`api/invoice.js`) prend donc
 l'adresse du profil, sinon celle de la prestation (`missions.adresse`, `missions.ville`). Sans ce
 repli, la première facture — archivée telle quelle — serait partie sans adresse client.
+Deux garde-fous depuis le 21/12/2026 : un profil sans rue (ville ou code postal seuls) cède la
+place à l'adresse complète de la prestation ; et une prestation déclarée **chez un tiers**
+(`missions.tiers_declaration`, CGPS art. 10B) n'est jamais reprise — c'est l'adresse du client
+du client. Limite connue : `missions` n'a pas de code postal, l'adresse reprise n'en porte donc pas.
 
 **Numérotation — une série par prestataire** (16/11/2026). Chaque prestataire est l'émetteur de
 ses factures : sa numérotation doit être continue et sans trou (art. 242 nonies A, annexe II au
