@@ -963,7 +963,7 @@ function ResponsiveLayout({ children, screen, role, isLoggedIn, onNavigate, show
   const hybridBanner = !["bo_login","bo_dashboard"].includes(screen) && (
     <div style={{ background:"linear-gradient(90deg,#4F46E5,#7C3AED)", padding:"6px 16px", display:"flex", alignItems:"center", justifyContent:"center", gap:8, flexShrink:0 }}>
       <AlaneIcon size={16}/>
-      <span style={{ fontSize:11, fontWeight:700, color:"#fff", letterSpacing:0.5 }}>ALANE · Tarif transparent · Prix total affiché avant paiement</span>
+      <span style={{ fontSize:11, fontWeight:700, color:"#fff", letterSpacing:0.5 }}>ALANE · Prix total affiché avant paiement</span>
     </div>
   );
 

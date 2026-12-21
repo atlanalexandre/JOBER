@@ -10,7 +10,8 @@ const lire = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
 describe("prix total affiché avant paiement", () => {
   it("le bandeau de chaque page", () => {
     const app = lire("../App.jsx");
-    expect(app).toMatch(/ALANE · Tarif transparent · Prix total affiché avant paiement/);
+    // Version courte (décision du 21/12/2026) : la longue passait sur deux lignes sur téléphone.
+    expect(app).toMatch(/>ALANE · Prix total affiché avant paiement</);
     expect(app).not.toMatch(/Prix affiché = Prix réel|prix affiché = prix réel/i);
   });
   it("la connexion client et le conseil de réservation", () => {

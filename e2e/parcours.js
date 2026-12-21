@@ -22,7 +22,7 @@ export async function cocherCgps(page) {
  * l'environnement cloud, constaté le 23/09/2026), on recharge UNE fois, en le disant :
  * un second échec est un vrai problème et fait échouer le scénario.
  */
-export async function ouvrir(page, chemin, repere = "Tarif transparent · Prix total affiché avant paiement") {
+export async function ouvrir(page, chemin, repere = "ALANE · Prix total affiché avant paiement") {
   const appli = page.getByText(repere).first();
   await page.goto(chemin);
   try {
