@@ -5058,7 +5058,7 @@ export function FAQScreen({ onBack, role }) {
               <span style={{ color:C.textMuted, fontSize:16, flexShrink:0, transform:open===i?"rotate(180deg)":"none", transition:"transform 0.2s" }}>▾</span>
             </div>
             {open===i && (
-              <div style={{ padding:"0 16px 16px", color:C.textSub, fontSize:13, lineHeight:1.7, borderTop:`1px solid ${C.border}`, paddingTop:12 }}>
+              <div style={{ padding:"0 16px 16px", color:C.textSub, fontSize:13, lineHeight:1.7, borderTop:`1px solid ${C.border}`, paddingTop:12, whiteSpace:"pre-line" }}>
                 {f.a}
               </div>
             )}

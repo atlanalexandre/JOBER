@@ -21,4 +21,7 @@ describe("FAQ : pas de promesse contre la requalification", () => {
     expect(ecrans).toMatch(/peut toutefois être renversée/);
     expect(ecrans).toMatch(/ALANE ne garantit pas l'absence de ce risque/);
   });
+  it("les réponses gardent leurs paragraphes et leurs puces", () => {
+    expect(ecrans).toMatch(/paddingTop:12, whiteSpace:"pre-line" \}\}>\s*\{f\.a\}/);
+  });
 });
