@@ -963,7 +963,7 @@ function ResponsiveLayout({ children, screen, role, isLoggedIn, onNavigate, show
   const hybridBanner = !["bo_login","bo_dashboard"].includes(screen) && (
     <div style={{ background:"linear-gradient(90deg,#4F46E5,#7C3AED)", padding:"6px 16px", display:"flex", alignItems:"center", justifyContent:"center", gap:8, flexShrink:0 }}>
       <AlaneIcon size={16}/>
-      <span style={{ fontSize:11, fontWeight:700, color:"#fff", letterSpacing:0.5 }}>ALANE · Tarif transparent · Prix affiché = Prix réel</span>
+      <span style={{ fontSize:11, fontWeight:700, color:"#fff", letterSpacing:0.5 }}>ALANE · Tarif transparent · Prix total affiché avant paiement</span>
     </div>
   );
 
@@ -1042,7 +1042,7 @@ function ResponsiveLayout({ children, screen, role, isLoggedIn, onNavigate, show
               { icon:"✅", text:"Prestataires vérifiés et approuvés" },
               { icon:"🔒", text:"Paiement sécurisé via Stripe" },
               { icon:"⭐", text:"Notes et avis après chaque prestation" },
-              { icon:<AlaneIcon size={15}/>, text:"Tarif transparent — prix affiché = prix réel" },
+              { icon:<AlaneIcon size={15}/>, text:"Tarif transparent — prix total affiché avant paiement" },
             ].map((v,i) => (
               <div key={i} style={{ display:"flex", gap:12, alignItems:"center", marginBottom:14 }}>
                 <div style={{ width:32, height:32, borderRadius:10, background:"rgba(255,255,255,0.07)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, flexShrink:0 }}>{v.icon}</div>

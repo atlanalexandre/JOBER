@@ -1608,7 +1608,7 @@ export function AuthScreen({ role, onLogin, onRegister, onBack }) {
             <div style={{ flex:1 }}>
               <span style={{ fontWeight:700, color:"#10D98F", fontSize:12 }}>Offre de lancement</span>
               <div style={{ color:"rgba(255,255,255,0.6)", fontSize:11, marginTop:2 }}>
-                {role==="client" ? "Tarif transparent · le prix affiché est le vrai prix de la prestation" : "8 jours de prestation gratuits · Réservé aux 100 premiers prestataires validés"}
+                {role==="client" ? "Tarif transparent · prix total, frais compris, affiché avant paiement" : "8 jours de prestation gratuits · Réservé aux 100 premiers prestataires validés"}
               </div>
             </div>
           </div>
