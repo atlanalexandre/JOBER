@@ -21,6 +21,20 @@ describe("outils", () => {
     expect(adresseDuClient(null, mission)).toBe("10 rue de Rivoli, Paris");
     expect(adresseDuClient(null, {})).toBe("");
   });
+  it("adresse du client : un profil sans rue cède la place à l'adresse complète de la prestation (21/12/2026)", () => {
+    const mission = { adresse: "5 rue de Lyon", ville: "Paris" };
+    expect(adresseDuClient({ adresse: null, code_postal: "75012", ville: "Paris" }, mission)).toBe("5 rue de Lyon, Paris");
+    // Sans adresse sur la prestation, le peu que dit le profil vaut mieux que rien.
+    expect(adresseDuClient({ adresse: null, code_postal: "75012", ville: "Paris" }, {})).toBe("75012 Paris");
+  });
+  it("adresse du client : jamais celle d'une prestation chez un tiers (CGPS art. 10B, 21/12/2026)", () => {
+    const tiers = { adresse: "1 avenue du Client Final", ville: "Lyon", tiers_declaration: { lieu: "tiers", raison_sociale: "Client final SA" } };
+    expect(adresseDuClient({ adresse: null, ville: null }, tiers)).toBe("");
+    expect(adresseDuClient({ adresse: "8 rue Haute", code_postal: "69002", ville: "Lyon" }, tiers)).toBe("8 rue Haute, 69002 Lyon");
+    // « Dans mon entreprise » : le lieu est bien celui du client.
+    const chezLui = { ...tiers, tiers_declaration: { lieu: "etablissement_propre" } };
+    expect(adresseDuClient({ adresse: null }, chezLui)).toBe("1 avenue du Client Final, Lyon");
+  });
   it("série : un préfixe stable par prestataire ; le suivant du plus grand, sinon le premier", () => {
     const p = prefixeSerie("3f2a9c1b-0000-4000-8000-000000000000");
     expect(p).toBe("FAC-3F2A9C1B0000-");

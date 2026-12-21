@@ -29,9 +29,20 @@ export function adressePostale(p) {
  * plus d'adresse à l'inscription mais à la réservation : son profil reste vide, et
  * la facture — archivée telle quelle à sa première émission — partait sans adresse
  * client, mention pourtant obligatoire (relecture du 20/12/2026).
+ *
+ * Deux garde-fous (relecture du 21/12/2026) :
+ *   - un profil sans rue (ville ou code postal seuls) ne suffit pas : l'adresse
+ *     complète de la prestation est préférée ;
+ *   - une prestation déclarée chez un tiers (CGPS art. 10B) a lieu chez le client
+ *     du client : son adresse n'est PAS celle du client, elle n'est jamais reprise.
  */
 export function adresseDuClient(profil, mission) {
-  return adressePostale(profil) || adressePostale({ adresse: mission?.adresse, ville: mission?.ville });
+  const duProfil = adressePostale(profil);
+  if (String(profil?.adresse || "").trim()) return duProfil;
+  const declaration = mission?.tiers_declaration;
+  const chezUnTiers = !!declaration && declaration.lieu !== "etablissement_propre";
+  if (chezUnTiers || !String(mission?.adresse || "").trim()) return duProfil;
+  return adressePostale({ adresse: mission.adresse, ville: mission.ville });
 }
 
 /**
