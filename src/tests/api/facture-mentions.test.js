@@ -6,13 +6,20 @@
 //     l'indemnité de 40 € (art. L.441-9 et L.441-10 du Code de commerce).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import crypto from "node:crypto";
-import { adressePostale, prefixeSerie, numeroSuivant } from "../../../api/invoice.js";
+import { adressePostale, adresseDuClient, prefixeSerie, numeroSuivant } from "../../../api/invoice.js";
 
 describe("outils", () => {
   it("adresse postale : rue, code postal et ville ; vide si rien", () => {
     expect(adressePostale({ adresse: " 12 rue Haute ", code_postal: "75003", ville: "Paris" })).toBe("12 rue Haute, 75003 Paris");
     expect(adressePostale({ ville: "Lyon" })).toBe("Lyon");
     expect(adressePostale({})).toBe("");
+  });
+  it("adresse du client : son profil, sinon le lieu de la prestation (inscription sans adresse, 20/12/2026)", () => {
+    const mission = { adresse: "10 rue de Rivoli", ville: "Paris" };
+    expect(adresseDuClient({ adresse: "5 rue de Lyon", code_postal: "75012", ville: "Paris" }, mission)).toBe("5 rue de Lyon, 75012 Paris");
+    expect(adresseDuClient({ adresse: null, code_postal: null, ville: null }, mission)).toBe("10 rue de Rivoli, Paris");
+    expect(adresseDuClient(null, mission)).toBe("10 rue de Rivoli, Paris");
+    expect(adresseDuClient(null, {})).toBe("");
   });
   it("série : un préfixe stable par prestataire ; le suivant du plus grand, sinon le premier", () => {
     const p = prefixeSerie("3f2a9c1b-0000-4000-8000-000000000000");
