@@ -5015,6 +5015,22 @@ demandes en attente sans le savoir. L'échec affiche désormais « Vos prestatio
 
 Ces résumés ont été remplacés le même jour par un renvoi aux CGPS (voir « Les contrats ne recopient plus les CGPS »).
 
+### FAQ client : aucune promesse contre la requalification
+
+**21/12/2026, sur l'avis d'une avocate transmis par Alexandre.** Deux réponses de la FAQ client
+promettaient une sécurité juridique : « Puis-je recourir à un auto-entrepreneur **sans risque
+juridique** ? — Oui, dans le cadre d'ALANE » et « **Trois éléments vous protègent** » (le contrat,
+la liberté de clientèle, la vérification URSSAF). Or la présomption de non-salariat (art. L. 8221-6
+du Code du travail) se renverse sur les conditions réelles d'exécution ; un contrat ne décrète pas
+l'indépendance, plusieurs clients ou une attestation de vigilance n'écartent pas la subordination ;
+et ces textes pourraient être produits contre ALANE (prestataire, client, URSSAF, pratique
+commerciale trompeuse). Elles deviennent « Quelles précautions prendre… » et « Comment préserver
+l'indépendance du prestataire ? » : présomption réfragable, outils d'ALANE sans garantie, critères
+du juge (direction, contrôle, sanction), précautions concrètes, et rappel du prêt illicite de
+main-d'œuvre et du marchandage. `src/tests/faq-requalification-prudente.test.js` refuse le retour
+des anciennes formules. **Reste à décider par Alexandre** : l'article 4 des CGPS affirme encore
+« il n'existe aucun lien de subordination entre les parties ».
+
 ### Back-office : gestes d'argent et envois de masse confirmés
 
 **Décision D6 d'Alexandre, 14/10/2026** (`src/tests/backoffice-confirmations.test.js`, `e2e/93`). Chaque
