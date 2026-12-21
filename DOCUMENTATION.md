@@ -2318,6 +2318,15 @@ plus demandée : l'adresse se donne à la réservation, qui l'exigeait déjà. L
 depuis n'ont donc ni `ville`, ni `code_postal`, ni `secteurs_besoins` à l'inscription ; le
 back-office affiche ces champs quand ils existent (comptes antérieurs) et sait s'en passer.
 
+**Adresse de facturation proposée après la première réservation** (21/12/2026, demande
+d'Alexandre). Tant que le profil du client n'a pas de rue et qu'il a au moins une réservation
+payée, l'accueil (`/dashboard`) affiche une carte « Votre adresse de facturation », pré-remplie
+avec l'adresse de sa réservation la plus récente — jamais celle d'une prestation chez un tiers
+(`missions.tiers_declaration`). « Enregistrer » écrit `profiles.adresse`, `code_postal` et
+`ville` (et leur copie courte dans `user_metadata`, que l'écran de réservation lit pour
+pré-remplir) ; « Plus tard » la masque jusqu'à la prochaine ouverture de l'application. Règle :
+`src/lib/adresse-facturation.js`. La facture lit cette adresse en priorité (voir §5, factures).
+
 **« Comment avez-vous connu ALANE ? »** (01/10/2026). Question **facultative**, posée à la
 dernière étape des deux inscriptions, client et prestataire. La propreté dominait les
 inscriptions de prestataires sans qu'on puisse dire pourquoi : aucun écran ne demandait d'où

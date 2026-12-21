@@ -23,6 +23,7 @@ import { libelleConstat } from "../../api/_localisation.js";
 import { joursCouverts, premiereIndisponibilite } from "../../api/_creneaux.js";
 import { lireJsonAvecReprise } from "../lib/lecture.js";
 import { prestationsDuMois } from "../lib/planning.js";
+import { adresseAProposer, adresseComplete } from "../lib/adresse-facturation.js";
 import { StripePaymentScreen } from "./payment.jsx";
 
 // Un prestataire exerce-t-il dans ce secteur, ce métier ?
@@ -816,6 +817,88 @@ export function ResetPasswordScreen({ onDone, resetToken }) {
 }
 
 
+// Adresse de facturation proposée après la première réservation (demande
+// d'Alexandre du 21/12/2026) : le client ne donne plus d'adresse à l'inscription,
+// et sa facture doit en porter une complète. Voir src/lib/adresse-facturation.js.
+function PropositionAdresseFacturation() {
+  const [proposition, setProposition] = useState(null);
+  const [champs, setChamps] = useState({ adresse:"", codePostal:"", ville:"" });
+  const [enCours, setEnCours] = useState(false);
+  const [masquee, setMasquee] = useState(() => {
+    try { return sessionStorage.getItem("alane_adresse_facturation_plus_tard") === "1"; } catch { return false; /* sans stockage : la carte reste proposée */ }
+  });
+
+  useEffect(() => {
+    if (masquee) return;
+    let mounted = true;
+    (async () => {
+      const { data:ud } = await supabase.auth.getUser();
+      const uid = ud?.user?.id;
+      if (!uid) return;
+      const [{ data:profil, error:errP }, { data:missions, error:errM }] = await Promise.all([
+        supabase.from("profiles").select("adresse,code_postal,ville").eq("id", uid).single(),
+        supabase.from("missions").select("adresse,ville,tiers_declaration,stripe_payment_intent,created_at")
+          .eq("client_id", uid).order("created_at", { ascending:false }).limit(20),
+      ]);
+      if (errP || errM) {
+        console.error("[adresse de facturation] lecture impossible :", errP?.message || errM?.message);
+        return;
+      }
+      const p = adresseAProposer(profil, missions);
+      if (!mounted || !p) return;
+      setProposition(p); setChamps(p);
+    })();
+    return () => { mounted = false; };
+  }, [masquee]);
+
+  if (masquee || !proposition) return null;
+
+  const plusTard = () => {
+    try { sessionStorage.setItem("alane_adresse_facturation_plus_tard", "1"); } catch { /* sans stockage : masquée pour cet affichage seulement */ }
+    setMasquee(true);
+  };
+  const enregistrer = async () => {
+    if (!adresseComplete(champs)) { showToast("Indiquez la rue, un code postal à 5 chiffres et la ville.", "error"); return; }
+    setEnCours(true);
+    const { data:ud } = await supabase.auth.getUser();
+    const uid = ud?.user?.id;
+    const valeurs = { adresse: champs.adresse.trim(), code_postal: champs.codePostal.trim(), ville: champs.ville.trim() };
+    const { data:lignes, error } = uid
+      ? await supabase.from("profiles").update(valeurs).eq("id", uid).select("id")
+      : { data:null, error:new Error("session expirée") };
+    if (error || !lignes?.length) {
+      console.error("[adresse de facturation] enregistrement refusé :", error?.message || "aucune ligne écrite");
+      setEnCours(false);
+      showToast("Votre adresse n'a pas pu être enregistrée. Réessayez.", "error");
+      return;
+    }
+    // Copie courte dans le jeton : l'écran de réservation y lit l'adresse à pré-remplir.
+    const { error:errMeta } = await supabase.auth.updateUser({ data: valeurs });
+    if (errMeta) console.error("[adresse de facturation] copie dans le compte non faite :", errMeta.message);
+    setEnCours(false);
+    showToast("Adresse de facturation enregistrée.", "success");
+    setMasquee(true);
+  };
+
+  return (
+    <div style={{ margin:"0 22px 16px", position:"relative", zIndex:2, background:"rgba(255,255,255,0.04)", border:`1px solid ${C.violet}55`, borderRadius:16, padding:"16px" }}>
+      <div style={{ color:C.text, fontWeight:700, fontSize:14, marginBottom:4 }}>🧾 Votre adresse de facturation</div>
+      <div style={{ color:C.textSub, fontSize:12, lineHeight:1.5, marginBottom:12 }}>
+        Elle figurera sur vos factures. Nous l'avons pré-remplie avec l'adresse de votre réservation : vérifiez-la et complétez-la.
+      </div>
+      <Input label="Adresse" placeholder="12 rue de la Paix" value={champs.adresse} onChange={e=>setChamps({ ...champs, adresse:e.target.value })} />
+      <div style={{ display:"flex", gap:10 }}>
+        <div style={{ flex:"0 0 110px" }}><Input label="Code postal" placeholder="75001" inputMode="numeric" value={champs.codePostal} onChange={e=>setChamps({ ...champs, codePostal:e.target.value })} /></div>
+        <div style={{ flex:1 }}><Input label="Ville" placeholder="Paris" value={champs.ville} onChange={e=>setChamps({ ...champs, ville:e.target.value })} /></div>
+      </div>
+      <div style={{ display:"flex", gap:10, marginTop:4 }}>
+        <button onClick={plusTard} style={{ flex:1, padding:"11px", borderRadius:12, border:`1px solid ${C.border}`, background:"transparent", color:C.textSub, fontSize:13, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>Plus tard</button>
+        <div style={{ flex:1 }}><Btn full disabled={enCours} onClick={enregistrer}>{enCours ? "Enregistrement…" : "Enregistrer"}</Btn></div>
+      </div>
+    </div>
+  );
+}
+
 export function HomeScreen({ onNavigate, notifCount=0 }) {
   const [urgentMode, setUrgentMode] = useState(false);
   const [showPwaBanner, setShowPwaBanner] = useState(false);
@@ -1096,6 +1179,8 @@ export function HomeScreen({ onNavigate, notifCount=0 }) {
           <button onClick={()=>onNavigate("favorites")} style={{ width:38, height:38, borderRadius:12, background:"rgba(255,255,255,0.04)", border:`1px solid ${C.border}`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, cursor:"pointer", color:C.text }}>❤️</button>
         </div>
       </div>
+
+      <PropositionAdresseFacturation />
 
       {/* ── Hero title ── */}
       <div style={{ padding:"14px 22px 18px", position:"relative", zIndex:2 }}>
