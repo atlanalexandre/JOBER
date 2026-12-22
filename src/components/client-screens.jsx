@@ -5199,7 +5199,7 @@ export function ReferralScreen({ onBack }) {
 
   const handleShare = () => {
     if(navigator.share) {
-      navigator.share({ title:"ALANE", text:"Je réserve mes prestataires indépendants sur ALANE : ils sont vérifiés et le prix affiché est le prix payé.", url:referralLink })
+      navigator.share({ title:"ALANE", text:"Je réserve mes prestataires indépendants sur ALANE : ils sont vérifiés et le prix total est affiché avant le paiement.", url:referralLink })
         .catch(e => { if (e?.name !== "AbortError") console.error("[recommander] partage impossible :", e.message); });
     } else {
       handleCopyLink();
