@@ -5696,6 +5696,13 @@ prestation démarrée en retard tourne encore quand l'horaire prévu est dépass
 
 ## 7. Navigation et URLs
 
+**`/onboarding/client` n'existe plus** (22/12/2026). Cet écran (`ClientOnboarding`) était une
+fausse inscription restée des premières maquettes : il demandait e-mail, mot de passe, société,
+SIRET, adresse de facturation et mode de paiement, affichait « Créer mon compte »… et
+n'enregistrait rien. Il n'était joignable qu'en tapant son adresse, ou par « C'est parti ! » de
+`/how-it-works/client`, qui mène désormais à la vraie inscription (`auth_client`).
+`src/tests/fausse-inscription-pro.test.js` le vérifie.
+
 **`/reference` — la page de réponse d'une référence** (09/11/2026) : `public/reference.html` et
 `public/reference.js`, **hors de l'application** — la personne citée n'a pas de compte, et
 l'écran n'entre donc ni dans `SCREEN_TO_PATH` ni dans les contrôles de rôle. Le script est un
