@@ -1797,6 +1797,10 @@ facture. Depuis l'inscription client en deux étapes (19/12/2026), le profil du 
 d'adresse : il la donne à la réservation. `adresseDuClient()` (`api/invoice.js`) prend donc
 l'adresse du profil, sinon celle de la prestation (`missions.adresse`, `missions.ville`). Sans ce
 repli, la première facture — archivée telle quelle — serait partie sans adresse client.
+Deux garde-fous depuis le 21/12/2026 : un profil sans rue (ville ou code postal seuls) cède la
+place à l'adresse complète de la prestation ; et une prestation déclarée **chez un tiers**
+(`missions.tiers_declaration`, CGPS art. 10B) n'est jamais reprise — c'est l'adresse du client
+du client. Limite connue : `missions` n'a pas de code postal, l'adresse reprise n'en porte donc pas.
 
 **Numérotation — une série par prestataire** (16/11/2026). Chaque prestataire est l'émetteur de
 ses factures : sa numérotation doit être continue et sans trou (art. 242 nonies A, annexe II au
@@ -2313,6 +2317,15 @@ puis compte. L'étape « Vos besoins » (secteurs, fréquence, volume horaire, d
 plus demandée : l'adresse se donne à la réservation, qui l'exigeait déjà. Les comptes créés
 depuis n'ont donc ni `ville`, ni `code_postal`, ni `secteurs_besoins` à l'inscription ; le
 back-office affiche ces champs quand ils existent (comptes antérieurs) et sait s'en passer.
+
+**Adresse de facturation proposée après la première réservation** (21/12/2026, demande
+d'Alexandre). Tant que le profil du client n'a pas de rue et qu'il a au moins une réservation
+payée, l'accueil (`/dashboard`) affiche une carte « Votre adresse de facturation », pré-remplie
+avec l'adresse de sa réservation la plus récente — jamais celle d'une prestation chez un tiers
+(`missions.tiers_declaration`). « Enregistrer » écrit `profiles.adresse`, `code_postal` et
+`ville` (et leur copie courte dans `user_metadata`, que l'écran de réservation lit pour
+pré-remplir) ; « Plus tard » la masque jusqu'à la prochaine ouverture de l'application. Règle :
+`src/lib/adresse-facturation.js`. La facture lit cette adresse en priorité (voir §5, factures).
 
 **« Comment avez-vous connu ALANE ? »** (01/10/2026). Question **facultative**, posée à la
 dernière étape des deux inscriptions, client et prestataire. La propreté dominait les
@@ -5010,6 +5023,34 @@ demandes en attente sans le savoir. L'échec affiche désormais « Vos prestatio
   banque (CGPS art. 7.2).
 
 Ces résumés ont été remplacés le même jour par un renvoi aux CGPS (voir « Les contrats ne recopient plus les CGPS »).
+
+### « Prix total affiché avant paiement »
+
+**21/12/2026, décision d'Alexandre.** Le bandeau en haut de chaque page disait « Prix affiché =
+Prix réel ». Or la liste montre un tarif horaire, auquel la réservation ajoute les frais de
+service : seul le total affiché avant le paiement est le prix payé. Le bandeau, la page
+d'accueil, la connexion client et le conseil de réservation (`ui.jsx`) disent désormais « prix
+total affiché avant paiement ». Le bandeau dit simplement « ALANE · Prix total affiché avant paiement » :
+avec « Tarif transparent », il passait sur deux lignes sur téléphone. Les écrans d'abonnement des prestataires gardent « prix affiché =
+prix réel » : un abonnement coûte exactement son prix. Le texte du bandeau sert aussi de repère
+de chargement à la recette (`ouvrir()` de `e2e/parcours.js`) : les deux changent ensemble.
+`src/tests/bandeau-prix-total.test.js` le vérifie.
+
+### FAQ client : aucune promesse contre la requalification
+
+**21/12/2026, sur l'avis d'une avocate transmis par Alexandre.** Deux réponses de la FAQ client
+promettaient une sécurité juridique : « Puis-je recourir à un auto-entrepreneur **sans risque
+juridique** ? — Oui, dans le cadre d'ALANE » et « **Trois éléments vous protègent** » (le contrat,
+la liberté de clientèle, la vérification URSSAF). Or la présomption de non-salariat (art. L. 8221-6
+du Code du travail) se renverse sur les conditions réelles d'exécution ; un contrat ne décrète pas
+l'indépendance, plusieurs clients ou une attestation de vigilance n'écartent pas la subordination ;
+et ces textes pourraient être produits contre ALANE (prestataire, client, URSSAF, pratique
+commerciale trompeuse). Elles deviennent « Quelles précautions prendre… » et « Comment préserver
+l'indépendance du prestataire ? » : présomption réfragable, outils d'ALANE sans garantie, critères
+du juge (direction, contrôle, sanction), précautions concrètes, et rappel du prêt illicite de
+main-d'œuvre et du marchandage. `src/tests/faq-requalification-prudente.test.js` refuse le retour
+des anciennes formules. **Reste à décider par Alexandre** : l'article 4 des CGPS affirme encore
+« il n'existe aucun lien de subordination entre les parties ».
 
 ### Back-office : gestes d'argent et envois de masse confirmés
 

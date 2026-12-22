@@ -23,6 +23,7 @@ import { libelleConstat } from "../../api/_localisation.js";
 import { joursCouverts, premiereIndisponibilite } from "../../api/_creneaux.js";
 import { lireJsonAvecReprise } from "../lib/lecture.js";
 import { prestationsDuMois } from "../lib/planning.js";
+import { adresseAProposer, adresseComplete } from "../lib/adresse-facturation.js";
 import { StripePaymentScreen } from "./payment.jsx";
 
 // Un prestataire exerce-t-il dans ce secteur, ce métier ?
@@ -816,6 +817,88 @@ export function ResetPasswordScreen({ onDone, resetToken }) {
 }
 
 
+// Adresse de facturation proposée après la première réservation (demande
+// d'Alexandre du 21/12/2026) : le client ne donne plus d'adresse à l'inscription,
+// et sa facture doit en porter une complète. Voir src/lib/adresse-facturation.js.
+function PropositionAdresseFacturation() {
+  const [proposition, setProposition] = useState(null);
+  const [champs, setChamps] = useState({ adresse:"", codePostal:"", ville:"" });
+  const [enCours, setEnCours] = useState(false);
+  const [masquee, setMasquee] = useState(() => {
+    try { return sessionStorage.getItem("alane_adresse_facturation_plus_tard") === "1"; } catch { return false; /* sans stockage : la carte reste proposée */ }
+  });
+
+  useEffect(() => {
+    if (masquee) return;
+    let mounted = true;
+    (async () => {
+      const { data:ud } = await supabase.auth.getUser();
+      const uid = ud?.user?.id;
+      if (!uid) return;
+      const [{ data:profil, error:errP }, { data:missions, error:errM }] = await Promise.all([
+        supabase.from("profiles").select("adresse,code_postal,ville").eq("id", uid).single(),
+        supabase.from("missions").select("adresse,ville,tiers_declaration,stripe_payment_intent,created_at")
+          .eq("client_id", uid).order("created_at", { ascending:false }).limit(20),
+      ]);
+      if (errP || errM) {
+        console.error("[adresse de facturation] lecture impossible :", errP?.message || errM?.message);
+        return;
+      }
+      const p = adresseAProposer(profil, missions);
+      if (!mounted || !p) return;
+      setProposition(p); setChamps(p);
+    })();
+    return () => { mounted = false; };
+  }, [masquee]);
+
+  if (masquee || !proposition) return null;
+
+  const plusTard = () => {
+    try { sessionStorage.setItem("alane_adresse_facturation_plus_tard", "1"); } catch { /* sans stockage : masquée pour cet affichage seulement */ }
+    setMasquee(true);
+  };
+  const enregistrer = async () => {
+    if (!adresseComplete(champs)) { showToast("Indiquez la rue, un code postal à 5 chiffres et la ville.", "error"); return; }
+    setEnCours(true);
+    const { data:ud } = await supabase.auth.getUser();
+    const uid = ud?.user?.id;
+    const valeurs = { adresse: champs.adresse.trim(), code_postal: champs.codePostal.trim(), ville: champs.ville.trim() };
+    const { data:lignes, error } = uid
+      ? await supabase.from("profiles").update(valeurs).eq("id", uid).select("id")
+      : { data:null, error:new Error("session expirée") };
+    if (error || !lignes?.length) {
+      console.error("[adresse de facturation] enregistrement refusé :", error?.message || "aucune ligne écrite");
+      setEnCours(false);
+      showToast("Votre adresse n'a pas pu être enregistrée. Réessayez.", "error");
+      return;
+    }
+    // Copie courte dans le jeton : l'écran de réservation y lit l'adresse à pré-remplir.
+    const { error:errMeta } = await supabase.auth.updateUser({ data: valeurs });
+    if (errMeta) console.error("[adresse de facturation] copie dans le compte non faite :", errMeta.message);
+    setEnCours(false);
+    showToast("Adresse de facturation enregistrée.", "success");
+    setMasquee(true);
+  };
+
+  return (
+    <div style={{ margin:"0 22px 16px", position:"relative", zIndex:2, background:"rgba(255,255,255,0.04)", border:`1px solid ${C.violet}55`, borderRadius:16, padding:"16px" }}>
+      <div style={{ color:C.text, fontWeight:700, fontSize:14, marginBottom:4 }}>🧾 Votre adresse de facturation</div>
+      <div style={{ color:C.textSub, fontSize:12, lineHeight:1.5, marginBottom:12 }}>
+        Elle figurera sur vos factures. Nous l'avons pré-remplie avec l'adresse de votre réservation : vérifiez-la et complétez-la.
+      </div>
+      <Input label="Adresse" placeholder="12 rue de la Paix" value={champs.adresse} onChange={e=>setChamps({ ...champs, adresse:e.target.value })} />
+      <div style={{ display:"flex", gap:10 }}>
+        <div style={{ flex:"0 0 110px" }}><Input label="Code postal" placeholder="75001" inputMode="numeric" value={champs.codePostal} onChange={e=>setChamps({ ...champs, codePostal:e.target.value })} /></div>
+        <div style={{ flex:1 }}><Input label="Ville" placeholder="Paris" value={champs.ville} onChange={e=>setChamps({ ...champs, ville:e.target.value })} /></div>
+      </div>
+      <div style={{ display:"flex", gap:10, marginTop:4 }}>
+        <button onClick={plusTard} style={{ flex:1, padding:"11px", borderRadius:12, border:`1px solid ${C.border}`, background:"transparent", color:C.textSub, fontSize:13, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>Plus tard</button>
+        <div style={{ flex:1 }}><Btn full disabled={enCours} onClick={enregistrer}>{enCours ? "Enregistrement…" : "Enregistrer"}</Btn></div>
+      </div>
+    </div>
+  );
+}
+
 export function HomeScreen({ onNavigate, notifCount=0 }) {
   const [urgentMode, setUrgentMode] = useState(false);
   const [showPwaBanner, setShowPwaBanner] = useState(false);
@@ -1096,6 +1179,8 @@ export function HomeScreen({ onNavigate, notifCount=0 }) {
           <button onClick={()=>onNavigate("favorites")} style={{ width:38, height:38, borderRadius:12, background:"rgba(255,255,255,0.04)", border:`1px solid ${C.border}`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, cursor:"pointer", color:C.text }}>❤️</button>
         </div>
       </div>
+
+      <PropositionAdresseFacturation />
 
       {/* ── Hero title ── */}
       <div style={{ padding:"14px 22px 18px", position:"relative", zIndex:2 }}>
@@ -5032,8 +5117,13 @@ export function FAQScreen({ onBack, role }) {
     { q:"Comment annuler une réservation ?", a:"Depuis votre espace client (CGPS art. 8.1) :\n\n• plus de 24 heures avant le début : le prix de la prestation vous est remboursé, seuls les frais de service sont retenus ;\n• moins de 24 heures avant : même chose — les frais de service sont retenus à titre d'indemnité, le reste vous est remboursé ;\n• après le début : les heures entamées sont dues au prestataire, le solde vous est remboursé ;\n• si vous n'êtes pas présent : le montant de la prestation reste dû.\n\nSi c'est le prestataire qui annule, vous êtes remboursé de tout, frais de service compris." },
     { q:"J'ai réservé en tant que particulier : ai-je un droit de rétractation ?", a:"Oui, 14 jours (CGPS art. 8.3). Si vous vous rétractez avant la prestation, son prix vous est intégralement remboursé ; les frais de service restent acquis, car la mise en relation a déjà été faite. Une fois la prestation entièrement réalisée à votre demande, le droit est perdu. Écrivez à support@alane.fr. Ce droit ne concerne pas les clients professionnels." },
     { q:"Qu'est-ce que le cashback ?", a:`Chaque prestation validée vous rapporte un crédit ALANE, de ${taux[0]} à ${taux[taux.length - 1]} du montant selon le nombre de prestations validées dans le mois. Il est utilisable sur vos prochaines réservations et n'est pas convertible en argent (CGPS art. 5B).` },
-    { q:"Puis-je recourir à un auto-entrepreneur sans risque juridique ?", a:"Oui, dans le cadre d'ALANE. La loi (art. L8221-6 du Code du travail) présume qu'un auto-entrepreneur immatriculé n'est pas salarié. Le risque de requalification en contrat de travail n'existe que si un lien de subordination est caractérisé — ce qu'ALANE est précisément conçu pour éviter.\n\nEn pratique : chaque prestation est encadrée par un contrat de prestation signé électroniquement, le prestataire reste libre de travailler pour d'autres clients, et ALANE vérifie que tous les prestataires sont à jour de leurs obligations URSSAF." },
-    { q:"Qu'est-ce qui me protège contre une requalification ?", a:"Trois éléments vous protègent :\n\n① Le contrat ALANE — signé électroniquement, il établit explicitement l'absence de lien de subordination et cite les critères jurisprudentiels de la Cour de Cassation.\n\n② La liberté de clientèle — chaque prestataire reste libre de travailler pour d'autres clients, sur ALANE comme en dehors. L'absence de dépendance économique exclusive est un critère clé dans les décisions de requalification, et ALANE la surveille (CGPS art. 10D).\n\n③ La vérification des documents — ALANE s'assure que chaque prestataire est immatriculé et à jour de ses cotisations URSSAF (attestation de vigilance).\n\nBon réflexe complémentaire : évitez de faire appel au même prestataire de manière répétée et exclusive sur le long terme." },
+    // Réécrit le 21/12/2026 sur l'avis d'une avocate : ces deux réponses promettaient
+    // une sécurité juridique (« sans risque », « trois éléments vous protègent ») qu'aucune
+    // plateforme ne peut garantir. La présomption de non-salariat n'est pas une immunité,
+    // et c'est l'exécution réelle de la prestation qui compte, pas le contrat. Ne jamais
+    // y remettre de promesse : ces textes pourraient être produits contre ALANE.
+    { q:"Quelles précautions prendre pour recourir à un prestataire indépendant ?", a:"Un travailleur indépendant régulièrement immatriculé bénéficie d'une présomption légale de non-salariat (art. L. 8221-6 du Code du travail). Cette présomption peut toutefois être renversée lorsque les conditions réelles d'exécution de la prestation caractérisent un lien de subordination juridique : c'est le juge qui en décide, au regard des faits.\n\nALANE met à disposition des outils contractuels et administratifs destinés à favoriser la conformité de la relation : un contrat de prestation signé électroniquement pour chaque prestation, et la vérification des documents de chaque prestataire. La signature d'un contrat ne suffit pas, à elle seule, à exclure tout risque de requalification, et ALANE ne garantit pas l'absence de ce risque.\n\nChaque client et chaque prestataire reste responsable des conditions dans lesquelles il organise et exécute la prestation." },
+    { q:"Comment préserver l'indépendance du prestataire ?", a:"Ce sont les conditions réelles de la prestation qui comptent, pas seulement ce que dit le contrat. Le juge recherche notamment si le client exerce, comme un employeur, un pouvoir de direction (donner des ordres et des directives), de contrôle (surveiller l'exécution) et de sanction.\n\nQuelques précautions essentielles :\n\n• définissez une prestation et le résultat attendu, et non la simple mise à disposition d'une personne ;\n• laissez le prestataire organiser les moyens et les modalités de son intervention ;\n• ne l'intégrez pas à votre hiérarchie comme un membre de votre personnel ;\n• ne lui imposez pas d'exclusivité : il reste libre de travailler pour d'autres clients ;\n• évitez de faire appel au même prestataire de façon répétée et exclusive, notamment pour remplacer durablement un salarié ;\n• assurez les conditions de santé et de sécurité de son intervention dans vos locaux.\n\nAvoir plusieurs clients ou être à jour de ses cotisations sont des éléments utiles, mais ils ne suffisent pas à écarter une requalification. Et une prestation qui se réduirait à fournir une personne pour tenir un poste de votre personnel pourrait, selon l'organisation réelle, relever du prêt illicite de main-d'œuvre ou du marchandage (art. L. 8241-1 et L. 8231-1 du Code du travail). En cas de doute, rapprochez-vous de votre conseil." },
     { q:"Comment fonctionne le contrat de prestation ALANE ?", a:"Un contrat de prestation est automatiquement généré et signé électroniquement à chaque prestation. Il a la même valeur juridique qu'une signature manuscrite (règlement eIDAS n°910/2014 et loi du 13 mars 2000).\n\nIl précise : la nature de la prestation, les obligations de chaque partie, l'indépendance du prestataire, les modalités de paiement et de litige. Vous pouvez le consulter et le télécharger depuis votre historique de prestations." },
     { q:"Comment contacter le support ?", a:"Via la rubrique Support dans les réglages, ou par e-mail à support@alane.fr." },
   ];
@@ -5053,7 +5143,7 @@ export function FAQScreen({ onBack, role }) {
               <span style={{ color:C.textMuted, fontSize:16, flexShrink:0, transform:open===i?"rotate(180deg)":"none", transition:"transform 0.2s" }}>▾</span>
             </div>
             {open===i && (
-              <div style={{ padding:"0 16px 16px", color:C.textSub, fontSize:13, lineHeight:1.7, borderTop:`1px solid ${C.border}`, paddingTop:12 }}>
+              <div style={{ padding:"0 16px 16px", color:C.textSub, fontSize:13, lineHeight:1.7, borderTop:`1px solid ${C.border}`, paddingTop:12, whiteSpace:"pre-line" }}>
                 {f.a}
               </div>
             )}
