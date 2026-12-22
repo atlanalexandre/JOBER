@@ -52,7 +52,9 @@ test("chez un tiers, profil sans rue : l'adresse de facturation est exigée, pui
   await expect(bloc).toBeVisible();
   const payer = page.getByRole("button", { name: /Confirmer & payer/ });
   await expect(payer, "sans adresse de facturation, la réservation reste bloquée").toBeDisabled();
-  await bloc.scrollIntoViewIfNeeded();
+  await bloc.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.mouse.wheel(0, -40);
+  await page.waitForTimeout(500);
   await page.screenshot({ path: "e2e-resultats/captures/106-adresse-facturation-chez-tiers.png" });
 
   const champs = bloc.locator("xpath=..");
