@@ -3131,6 +3131,10 @@ export function BookingScreen({ provider, onNavigate, onBack }) {
   // null tant que le client n'a pas répondu : on ne présume ni l'un ni l'autre.
   const [chezTiers, setChezTiers] = useState(null);
   const [tiersDecl, setTiersDecl] = useState({ beneficiaire:"", service_vendu:"", perimetre:"", livrable:"", organisateur:"" });
+  // Adresse de facturation d'un professionnel qui réserve chez un tiers : voir
+  // `besoinAdresseFact` plus bas.
+  const [adresseProfil, setAdresseProfil] = useState(null);   // null = pas encore lue
+  const [adresseFact, setAdresseFact] = useState({ adresse:"", codePostal:"", ville:"" });
 
   useEffect(() => {
     let vivant = true;
@@ -3157,13 +3161,38 @@ export function BookingScreen({ provider, onNavigate, onBack }) {
     supabase.auth.getUser().then(async ({ data }) => {
       const uid = data?.user?.id;
       if (!uid || !vivant) return;
-      const { data: prof } = await supabase.from("profiles").select("contrat_cadre_pro").eq("id", uid).single();
-      if (vivant) setContratCadre(prof?.contrat_cadre_pro || null);
+      const { data: prof, error: errProf } = await supabase.from("profiles").select("contrat_cadre_pro,adresse,code_postal,ville").eq("id", uid).single();
+      if (errProf) console.error("[réservation] profil professionnel illisible :", errProf.message);
+      if (!vivant) return;
+      setContratCadre(prof?.contrat_cadre_pro || null);
+      setAdresseProfil(prof ? { adresse: prof.adresse || "", code_postal: prof.code_postal || "", ville: prof.ville || "" } : null);
     }).catch(() => { if (vivant) setContratCadre(null); });
     return () => { vivant = false; };
   }, [estPro]);
 
   const contratAJour = !!(contratCadre && contratCadre.accepte_le && contratCadre.version === VERSION_CONTRAT_CADRE);
+
+  // Adresse de facturation d'un professionnel qui réserve chez un tiers (22/12/2026).
+  // La facture prend l'adresse du profil, sinon celle de la prestation — jamais quand
+  // la prestation a lieu chez un tiers : c'est l'adresse du client du client. Sans rue
+  // dans le profil, la facture partait sans adresse client (mention obligatoire) et
+  // était archivée ainsi. Elle est donc demandée ici, et enregistrée dans le profil.
+  const besoinAdresseFact = estPro && chezTiers === true && !!adresseProfil && !adresseProfil.adresse.trim();
+  const enregistrerAdresseFacturation = async () => {
+    const { data:ud } = await supabase.auth.getUser();
+    const uid = ud?.user?.id;
+    const valeurs = { adresse: adresseFact.adresse.trim(), code_postal: adresseFact.codePostal.trim(), ville: adresseFact.ville.trim() };
+    const { data:lignes, error } = uid
+      ? await supabase.from("profiles").update(valeurs).eq("id", uid).select("id")
+      : { data:null, error:new Error("session expirée") };
+    if (error || !lignes?.length) {
+      console.error("[réservation] adresse de facturation non enregistrée :", error?.message || "aucune ligne écrite");
+      showToast("Votre adresse de facturation n'a pas pu être enregistrée. Réessayez.", "error");
+      return false;
+    }
+    setAdresseProfil({ adresse: valeurs.adresse, code_postal: valeurs.code_postal, ville: valeurs.ville });
+    return true;
+  };
 
   const signerContratCadre = async () => {
     if (signataire.trim().length < 3) { showToast("Indiquez le nom et le prénom du signataire.", "error"); return; }
@@ -3194,7 +3223,8 @@ export function BookingScreen({ provider, onNavigate, onBack }) {
     : chezTiers === null ? false
     : chezTiers === false ? true
     : (contratAJour
-       && ["beneficiaire","service_vendu","perimetre","livrable","organisateur"].every(k => tiersDecl[k].trim()));
+       && ["beneficiaire","service_vendu","perimetre","livrable","organisateur"].every(k => tiersDecl[k].trim())
+       && (!besoinAdresseFact || adresseComplete(adresseFact)));
   const [fraisSettings, setFraisSettings] = useState(FRAIS_MER);
   const [launchPhaseBooking, setLaunchPhaseBooking] = useState(isLaunchPhase());
   // Surcoût urgence réglé dans le back-office (2 € HT/h par défaut).
@@ -3982,9 +4012,25 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                     {champ("perimetre", "Périmètre et critères", "Ex. 24 chambres, grille de contrôle interne", 2)}
                     {champ("livrable", "Livrable attendu du prestataire", "Ex. grille remplie et remise en fin de journée", 2)}
                     {champ("organisateur", "Qui organise le travail sur place", "Nom et fonction — ex. Mme Y, gouvernante générale, notre salariée")}
+                    {besoinAdresseFact && (
+                      <div style={{ marginTop:6, marginBottom:10, paddingTop:12, borderTop:"1px solid rgba(240,180,41,0.2)" }}>
+                        <div style={{ color:C.text, fontWeight:700, fontSize:12.5, marginBottom:4 }}>🧾 Votre adresse de facturation</div>
+                        <div style={{ color:C.textSub, fontSize:11, lineHeight:1.6, marginBottom:10 }}>
+                          L&apos;adresse de l&apos;intervention est celle de votre client : elle ne peut pas figurer sur votre facture.
+                          Indiquez celle de votre entreprise ; elle sera enregistrée dans votre profil.
+                        </div>
+                        <Input label="Adresse" placeholder="12 rue de la Paix" value={adresseFact.adresse} onChange={e=>setAdresseFact(a=>({ ...a, adresse:e.target.value }))} />
+                        <div style={{ display:"flex", gap:10 }}>
+                          <div style={{ flex:"0 0 110px" }}><Input label="Code postal" placeholder="75001" inputMode="numeric" value={adresseFact.codePostal} onChange={e=>setAdresseFact(a=>({ ...a, codePostal:e.target.value }))} /></div>
+                          <div style={{ flex:1 }}><Input label="Ville" placeholder="Paris" value={adresseFact.ville} onChange={e=>setAdresseFact(a=>({ ...a, ville:e.target.value }))} /></div>
+                        </div>
+                      </div>
+                    )}
                     {!declarationComplete && (
                       <div style={{ color:C.accentGold, fontSize:11.5, fontWeight:600 }}>
-                        Ces cinq éléments sont nécessaires pour valider la réservation.
+                        {besoinAdresseFact
+                          ? "Ces cinq éléments et votre adresse de facturation (code postal à 5 chiffres) sont nécessaires pour valider la réservation."
+                          : "Ces cinq éléments sont nécessaires pour valider la réservation."}
                       </div>
                     )}
                   </div>
@@ -3992,7 +4038,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
               </div>
             );
           })()}
-          <Btn full disabled={!!horsZone || !declarationComplete} onClick={()=>{ onNavigate("stripe_pay",{ amount: totalGlobalNum, tarifHoraire, hours, date: startDate||"", dateFin: (!isUrgent && missionType === "range" && nbJours > 1) ? endDate : undefined, startTime: isUrgent ? urgentStartTime : (startTime||"08:00"), isUrgent: isUrgent||false, description: description.trim()||undefined, adresse: adresse.trim()||undefined, ville: ville.trim()||undefined, cp: cp.trim()||undefined, tiersDeclaration: chezTiers ? tiersDecl : undefined, lieuDeclare: estPro ? (chezTiers ? "tiers" : "etablissement_propre") : undefined, recurrence: (chaqueSemaine && !isUrgent && missionType === "single" && !chezTiers) ? "weekly" : undefined, contratSigne: !!clientContractSignedAt }); }} style={{ background: isUrgent?C.accent:undefined }}>
+          <Btn full disabled={!!horsZone || !declarationComplete} onClick={async()=>{ if (besoinAdresseFact && !(await enregistrerAdresseFacturation())) return; onNavigate("stripe_pay",{ amount: totalGlobalNum, tarifHoraire, hours, date: startDate||"", dateFin: (!isUrgent && missionType === "range" && nbJours > 1) ? endDate : undefined, startTime: isUrgent ? urgentStartTime : (startTime||"08:00"), isUrgent: isUrgent||false, description: description.trim()||undefined, adresse: adresse.trim()||undefined, ville: ville.trim()||undefined, cp: cp.trim()||undefined, tiersDeclaration: chezTiers ? tiersDecl : undefined, lieuDeclare: estPro ? (chezTiers ? "tiers" : "etablissement_propre") : undefined, recurrence: (chaqueSemaine && !isUrgent && missionType === "single" && !chezTiers) ? "weekly" : undefined, contratSigne: !!clientContractSignedAt }); }} style={{ background: isUrgent?C.accent:undefined }}>
             {isUrgent?"🚀":"✅"} Confirmer & payer {totalGlobal} €
           </Btn>
         </>}
