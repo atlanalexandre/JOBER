@@ -5044,6 +5044,27 @@ journaux du serveur ne changent pas. `src/tests/prestation-supplementaire.test.j
 **Reste** : l'article 6.2 des CGPS (« Lorsque le Client demande des heures supplémentaires… »),
 à modifier avec la prochaine version des CGPS, déjà en relecture chez l'avocate.
 
+### Vocabulaire du salariat : la suite (22/12/2026)
+
+Relecture de tous les textes lus par les utilisateurs, après les remarques de l'avocate. Une
+plateforme est jugée sur son fonctionnement réel, et ses propres textes peuvent être produits
+contre elle. Corrigé :
+- **une menace de sanction** — le rappel envoyé la veille au prestataire lui demandait d'arriver
+  « au moins 10 minutes avant » et ajoutait « un retard impacte votre note et peut limiter votre
+  accès aux prochaines prestations ». C'était faux (aucun retard ne touche le classement ni
+  l'accès), et c'est précisément le pouvoir de sanction que retient la jurisprudence
+  (Take Eat Easy, Uber). Il dit désormais : « pour être sur place à l'heure convenue avec le client » ;
+- **« pointage »** (badge du prestataire, notification, SMS, message d'erreur) devient « arrivée
+  non signalée » / « signaler son arrivée » ;
+- **« Poste »** (rappel de la veille, confirmation de réservation) devient « Prestation » ;
+  **« mission »** (titres d'e-mail, contrat affiché, messages) devient « prestation » ;
+- **« Candidats » / « candidatures reçues »** (demande diffusée) deviennent « Propositions » ;
+- un e-mail interne au support listait « avertissement, exclusion » : « la suite prévue par les CGPS ».
+
+Signalé sans le changer : le métier « Serveur banquet / extra » (le mot « extra » est déconseillé) —
+son libellé est enregistré dans les profils et les prestations, le renommer demande une reprise
+des données. `src/tests/vocabulaire-salariat.test.js` refuse le retour de ces formules.
+
 ### « Prix total affiché avant paiement »
 
 **21/12/2026, décision d'Alexandre.** Le bandeau en haut de chaque page disait « Prix affiché =

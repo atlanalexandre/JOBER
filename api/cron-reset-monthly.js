@@ -2278,7 +2278,7 @@ export default async function handler(req, res) {
           const prestaEmail  = userMap[m.prestataire_id]?.email;
           const clientName   = nameMap[m.client_id] || "Client";
           const prestaName   = nameMap[m.prestataire_id] || "Prestataire";
-          const missionInfo  = `${esc(m.metier||"Mission")} · ${esc(m.ville||"")} · ${m.hours}h`;
+          const missionInfo  = `${esc(m.metier||"Prestation")} · ${esc(m.ville||"")} · ${m.hours}h`;
 
           const emailBody = (toName, toRole) => `<!DOCTYPE html><html><head><meta charset="utf-8"/></head>
 <body style="margin:0;padding:0;background:#0A1628;font-family:system-ui,sans-serif;">
@@ -2294,7 +2294,7 @@ export default async function handler(req, res) {
 <p style="color:#8B8FA8;font-size:14px;line-height:1.7;margin:0 0 20px;">Votre prestation est prévue <strong style="color:#F0B429;">demain</strong>. Voici un rappel des détails :</p>
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#162547;border-radius:12px;padding:16px 20px;border:1px solid rgba(124,111,224,0.2);">
 ${[
-  ["💼 Poste", m.metier||"—"],
+  ["💼 Prestation", m.metier||"—"],
   ["📅 Date", tomorrowStr],
   ...(m.heure_debut ? [["🕐 Heure de début", m.heure_debut], ["🕔 Heure de fin", (() => { const [h,min] = m.heure_debut.split(":").map(Number); const e = h*60+min+Math.round(Number(m.hours)*60); return `${String(Math.floor(e/60)%24).padStart(2,"0")}:${String(e%60).padStart(2,"0")}`; })()] ] : [["⏱️ Durée", `${m.hours}h`]]),
   ["📍 Lieu", [m.adresse, m.ville].filter(Boolean).join(", ")||"—"],
@@ -2304,7 +2304,7 @@ ${[
 ${toRole === "prestataire" ? `
 <div style="margin-top:16px;background:#1A2B4A;border-left:4px solid #F0B429;border-radius:0 10px 10px 0;padding:14px 16px;">
   <p style="color:#F0B429;font-size:13px;font-weight:800;margin:0 0 8px;">🚗 Anticipez votre temps de trajet !</p>
-  <p style="color:#B0B8CC;font-size:13px;line-height:1.6;margin:0 0 12px;">Calculez votre itinéraire dès maintenant et prévoyez d'arriver <strong style="color:#F0F0F5;">au moins 10 minutes avant l'heure de début</strong>. Un retard impacte votre note et peut limiter votre accès aux prochaines prestations.</p>
+  <p style="color:#B0B8CC;font-size:13px;line-height:1.6;margin:0 0 12px;">Calculez votre itinéraire dès maintenant, pour être sur place à l'heure convenue avec le client.</p>
   ${(() => { const addr = [m.adresse, m.ville].filter(Boolean).join(", "); return addr ? `<a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(addr)}" style="display:inline-block;padding:9px 18px;background:#F0B429;color:#050E20;border-radius:8px;text-decoration:none;font-weight:800;font-size:13px;">📍 Calculer mon itinéraire →</a>` : ""; })()}
 </div>` : ""}
 ${(() => {
@@ -2317,7 +2317,7 @@ ${(() => {
   // faute : relances de validation, auto-validation, et api/missions.js.
   const lienApp = appUrl();
   const loc = encodeURIComponent([m.adresse, m.ville].filter(Boolean).join(", ") || "");
-  const titleEnc = encodeURIComponent(`Mission ALANE — ${m.metier||"Mission"}`);
+  const titleEnc = encodeURIComponent(`Prestation ALANE — ${m.metier||"Prestation"}`);
   const descEnc  = encodeURIComponent(`Prestation via ALANE. Voir détails : ${lienApp}`);
   const heureDebut = m.heure_debut || "08:00";
   const [hd, md2] = heureDebut.split(":").map(Number);
@@ -2343,14 +2343,14 @@ ${(() => {
             fetch("https://api.resend.com/emails", {
               method: "POST",
               headers: { "Authorization": `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-              body: resendBody({ from: RESEND_FROM, to: [clientEmail], subject: `⏰ Rappel prestation demain — ${m.metier||"Mission"} · ALANE`, html: emailBody(clientName, "client") }),
+              body: resendBody({ from: RESEND_FROM, to: [clientEmail], subject: `⏰ Rappel prestation demain — ${m.metier||"Prestation"} · ALANE`, html: emailBody(clientName, "client") }),
             }).catch(e => console.error("[cron-reset-monthly/reminders] échec ignoré :", e?.message))
           );
           if (prestaEmail) sends.push(
             fetch("https://api.resend.com/emails", {
               method: "POST",
               headers: { "Authorization": `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-              body: resendBody({ from: RESEND_FROM, to: [prestaEmail], subject: `⏰ Rappel prestation demain — ${m.metier||"Mission"} · ALANE`, html: emailBody(prestaName, "prestataire") }),
+              body: resendBody({ from: RESEND_FROM, to: [prestaEmail], subject: `⏰ Rappel prestation demain — ${m.metier||"Prestation"} · ALANE`, html: emailBody(prestaName, "prestataire") }),
             }).catch(e => console.error("[cron-reset-monthly/reminders] échec ignoré :", e?.message))
           );
           if (smsEnabled) {
@@ -2455,7 +2455,7 @@ ${(() => {
             const clientName   = nameMap[m.client_id]  || "Client";
             const prestaName   = nameMap[m.prestataire_id] || "Prestataire";
             const lienApp      = appUrl();
-            const missionLabel = `${esc(m.metier||"Mission")} · ${esc(m.ville||"")} · ${m.date}`;
+            const missionLabel = `${esc(m.metier||"Prestation")} · ${esc(m.ville||"")} · ${m.date}`;
 
             // Email prestataire : uniquement s'il n'a pas encore confirmé la fin de mission
             const prestaHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"/></head>
@@ -2800,13 +2800,13 @@ ${(() => {
                 await notifier({
                     user_id: m.prestataire_id,
                     type: "mission",
-                    title: "Pointage manquant ⚠️",
+                    title: "Arrivée non signalée ⚠️",
                     body: `L'horaire de votre prestation « ${mLabel2} » est dépassé et vous n'avez pas signalé votre arrivée. Si vous êtes intervenu, confirmez la fin depuis l'application : votre client est interrogé, et s'il indique que personne n'est venu sans que vous l'ayez confirmée, il est remboursé.`,
                   }, SUPABASE_URL, headers).catch(e => console.error("[cron-reset-monthly/reminders] échec ignoré :", e?.message));
               }
               if (smsEnabled && m.prestataire_id) {
                 const tel = userMap[m.prestataire_id]?.meta?.telephone;
-                if (tel) await sendSms(BREVO_API_KEY, tel, smsTexte(`ALANE - Pointage manquant : votre prestation ${mLabel2} devait avoir commence. Si vous etes intervenu, confirmez la fin dans l'application, sinon votre client pourra etre rembourse. alane.fr`));
+                if (tel) await sendSms(BREVO_API_KEY, tel, smsTexte(`ALANE - Arrivee non signalee : votre prestation ${mLabel2} devait avoir commence. Si vous etes intervenu, confirmez la fin dans l'application, sinon votre client pourra etre rembourse. alane.fr`));
               }
               // ── Le client est interrogé, UNE fois (décision d'Alexandre, 30/09/2026)
               //
