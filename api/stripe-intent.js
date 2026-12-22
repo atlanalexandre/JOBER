@@ -547,7 +547,7 @@ export default async function handler(req, res) {
         + Number(mission.heures_ajoutees_total || 0)) * 100) / 100),
       description: mission.extra_hours_portee === "commande"
         ? `Modification de commande — +${mission.extra_hours_requested} h × ${mission.extra_hours_jours} jour(s)`
-        : `Heures supplémentaires — ${mission.extra_hours_requested} h`,
+        : `Prestation supplémentaire — ${mission.extra_hours_requested} h`,
     };
     if (clientSupp) paramsS.customer = clientSupp;
 

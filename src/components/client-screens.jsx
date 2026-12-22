@@ -4366,7 +4366,7 @@ export function TrackingScreen({ provider, missionId, onNavigate, clientCoords: 
             <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
               {suppOuverte && (
                 <button onClick={()=>ouvrir("jour")} style={{ width:"100%", padding:"13px", borderRadius:r, border:`1px solid ${C.accentGold}55`, background:`${C.accentGold}10`, color:C.accentGold, fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"inherit", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
-                  ⏱ {multiJours ? "Heures supplémentaires aujourd'hui" : "Demander des heures supplémentaires"}
+                  ⏱ {multiJours ? "Prestation supplémentaire aujourd'hui" : "Demander une prestation supplémentaire"}
                 </button>
               )}
               {commandeOuverte && (
@@ -4393,7 +4393,7 @@ export function TrackingScreen({ provider, missionId, onNavigate, clientCoords: 
               ) : extraHoursStatus === "accepted" ? (
                 <>
                   <div style={{ background:`${C.success}10`, border:`1px solid ${C.success}44`, borderRadius:r, padding:"12px 16px", fontSize:13, color:C.success, fontWeight:700, marginBottom:8 }}>
-                    ✅ {estCommande ? "Commande modifiée" : "Heures supplémentaires acceptées par le prestataire"}
+                    ✅ {estCommande ? "Commande modifiée" : "Prestation supplémentaire acceptée par le prestataire"}
                   </div>
                   {multiJours && boutons}
                 </>
@@ -4422,7 +4422,7 @@ export function TrackingScreen({ provider, missionId, onNavigate, clientCoords: 
                   </>
                 ) : (
                   <>
-                    <h3 style={{ color:C.text, fontSize:17, fontWeight:800, margin:"0 0 6px" }}>⏱ Heures supplémentaires{pd ? " aujourd'hui" : ""}</h3>
+                    <h3 style={{ color:C.text, fontSize:17, fontWeight:800, margin:"0 0 6px" }}>⏱ Prestation supplémentaire{pd ? " aujourd'hui" : ""}</h3>
                     <p style={{ color:C.textSub, fontSize:13, margin:"0 0 20px", lineHeight:1.6 }}>
                       Le prestataire devra accepter cette prolongation. Le montant sera ajusté en conséquence.
                       {pd && " Elle ne vaut que pour la journée en cours ; pour les journées à venir, modifiez la commande."}
@@ -5162,17 +5162,17 @@ export function FAQScreen({ onBack, role }) {
     { q:"Comment changer de formule ou résilier ?", a:"Depuis l'onglet Abonnement de votre espace. Une formule supérieure est active tout de suite : seule la différence est facturée, au prorata des jours restants de la période en cours — le mois, ou l'année pour un abonnement annuel. Une formule inférieure ou une résiliation prend effet à la fin de la période déjà payée, et vous gardez vos avantages jusque-là. L'abonnement annuel coûte 20 % de moins que douze mois et se règle en une fois." },
     { q:"Que se passe-t-il si je refuse une prestation ?", a:"Rien. Vous êtes libre de refuser toute prestation, sans avoir à vous justifier et sans aucune conséquence : un refus n'entraîne ni pénalité, ni baisse de visibilité, ni restriction d'accès (CGPS art. 4.2). Une proposition reste ouverte pendant un délai affiché avec elle (de 20 minutes à 4 heures selon l'urgence) ; sans réponse de votre part, elle expire simplement, sans plus de conséquence qu'un refus. La prestation est alors proposée à un autre professionnel disponible dans votre secteur." },
     { q:"Et si je dois me désister ?", a:"Prévenez le client et ALANE au plus tôt. Le client est alors intégralement remboursé (CGPS art. 8.2). Vous pouvez aussi proposer un remplaçant parmi les professionnels vérifiés : le remplacement n'est effectif qu'avec son accord et celui du client (CGPS art. 9). Des annulations répétées peuvent entraîner une restriction d'accès, après notification écrite." },
-    { q:"Le client me demande des heures supplémentaires, comment ça marche ?", a:"Vous êtes libre d'accepter ou non, et vous annoncez le tarif horaire de ces heures. Le client voit le montant exact avant de payer ; la prestation n'est prolongée qu'une fois ce complément réglé (CGPS art. 6.2)." },
+    { q:"Le client me demande une prestation supplémentaire, comment ça marche ?", a:"Vous êtes libre d'accepter ou non, et vous annoncez le tarif horaire de ces heures. Le client voit le montant exact avant de payer ; la prestation n'est prolongée qu'une fois ce complément réglé (CGPS art. 6.2)." },
     { q:"Comment fonctionne le parrainage ?", a:"Envoyez votre lien, depuis « Invitez vos clients » sur votre accueil, à d'autres prestataires : ils s'inscrivent avec lui. Dès que 3 de vos filleuls souscrivent une formule payante (Premium ou Elite), vous recevez un mois offert : déduit de votre prochaine échéance si vous êtes abonné, ou un mois Premium sinon." },
     { q:"Comment inviter mes clients ?", a:"Depuis l'encart « Invitez vos clients » de votre accueil, envoyez votre lien à vos clients habituels. Quand un client nouveau inscrit par ce lien termine sa première prestation d'au moins 50 € hors frais, sans litige, ses frais de service lui sont rendus en cashback et vous recevez 1 mois d'abonnement offert — 6 au plus par période de 12 mois." },
     { q:"Comment contacter le support ?", a:"Via la rubrique Support dans les réglages, ou par e-mail à support@alane.fr." },
   ] : [
     { q:"Comment fonctionne ALANE ?", a:"ALANE vous permet de trouver et réserver des professionnels indépendants dans votre secteur, dont l'immatriculation, l'attestation URSSAF et l'assurance sont vérifiées. Vous décrivez votre besoin, la date et l'horaire, et un prestataire accepte la prestation." },
     { q:"Comment réserver un prestataire ?", a:"Parcourez les profils disponibles, choisissez celui qui correspond à vos besoins, le créneau, puis payez la réservation. Elle est confirmée dès que le prestataire l'accepte — vous êtes prévenu. Si personne ne l'accepte, vous êtes intégralement remboursé, frais de service compris (CGPS art. 8.2 bis)." },
-    { q:"Le prix affiché est-il le prix final ?", a:"Le prix total vous est affiché avant tout paiement, sur le récapitulatif : le tarif horaire fixé par le prestataire, multiplié par la durée, plus les frais de service ALANE (CGPS art. 6.2). Il n'y a rien d'autre à payer, sauf des heures supplémentaires que vous demanderiez vous-même et accepteriez au moment voulu." },
+    { q:"Le prix affiché est-il le prix final ?", a:"Le prix total vous est affiché avant tout paiement, sur le récapitulatif : le tarif horaire fixé par le prestataire, multiplié par la durée, plus les frais de service ALANE (CGPS art. 6.2). Il n'y a rien d'autre à payer, sauf une prestation supplémentaire que vous demanderiez vous-même et accepteriez au moment voulu." },
     { q:"Comment payer ?", a:"Par carte bancaire, via Stripe, au moment de la réservation. ALANE ne connaît jamais votre numéro de carte. Votre paiement est conservé jusqu'à la fin du délai de 48 heures dont vous disposez après la prestation pour signaler un problème ; il n'est versé au prestataire qu'ensuite." },
     { q:"Puis-je réserver le même prestataire chaque semaine ?", a:"Oui, pour une prestation dans vos propres locaux. Vous ne réglez que la première semaine ; en cochant la case prévue au paiement, vous acceptez que chaque semaine suivante soit débitée une fois la précédente validée. Le prestataire reste libre d'accepter chaque semaine — s'il refuse, vous êtes remboursé de cette semaine et la série s'arrête. Vous pouvez l'arrêter à tout moment (CGPS art. 5.5). Ce n'est pas proposé pour une prestation urgente ni pour un tiers." },
-    { q:"Et si j'ai besoin d'heures supplémentaires ?", a:"Demandez-les depuis la prestation en cours. Le prestataire est libre d'accepter et annonce son tarif pour ces heures. Vous voyez le montant exact avant de payer, et restez libre de refuser (CGPS art. 6.2)." },
+    { q:"Et si j'ai besoin d'une prestation supplémentaire ?", a:"Demandez-la depuis la prestation en cours, en indiquant la durée souhaitée. Le prestataire est libre d'accepter et annonce son tarif. Vous voyez le montant exact avant de payer, et restez libre de refuser (CGPS art. 6.2)." },
     { q:"Comment valider une prestation ?", a:"À la fin, validez-la depuis vos prestations. Sans réponse de votre part dans les 24 heures, elle est réputée validée. Valider ne vous fait pas perdre votre délai de 48 heures pour signaler un problème (CGPS art. 5.4)." },
     { q:"Un problème pendant ou après la prestation ?", a:"Vous avez 48 heures après la fin de la prestation pour le signaler, depuis « Signaler un problème » dans vos prestations. Le versement au prestataire est alors suspendu, chacun présente ses éléments et ALANE propose une solution amiable (CGPS art. 17.1)." },
     { q:"Que faire si le prestataire ne se présente pas ?", a:"Signalez-le tout de suite depuis la prestation ou au support. Une prestation non assurée par le prestataire vous est intégralement remboursée, frais de service compris (CGPS art. 8.2)." },
@@ -7793,7 +7793,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
             <div style={{ marginTop:12 }}>
               {selected.extra_hours_status === "pending" ? (
                 <div style={{ background:"rgba(240,180,41,0.08)", border:"1px solid rgba(240,180,41,0.35)", borderRadius:12, padding:"12px 14px", fontSize:13, color:C.accentGold }}>
-                  ⏳ {selected.extra_hours_portee === "commande" ? "Modification de la commande" : "Demande d'heures supp."} en attente de confirmation du prestataire
+                  ⏳ {selected.extra_hours_portee === "commande" ? "Modification de la commande" : "Demande de prestation supplémentaire"} en attente de confirmation du prestataire
                 </div>
               ) : selected.extra_hours_status === "accepte_presta" ? (() => {
                 // Le prestataire a accepté et chiffré. RIEN n'est appliqué tant
@@ -7840,14 +7840,14 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                   <>
                     {selected.extra_hours_status === "accepted" && (
                       <div style={{ background:"rgba(16,217,143,0.08)", border:"1px solid rgba(16,217,143,0.25)", borderRadius:12, padding:"12px 14px", fontSize:13, color:C.success, marginBottom:8 }}>
-                        ✅ {selected.extra_hours_portee === "commande" ? "Commande modifiée" : "Heures supplémentaires acceptées"}
+                        ✅ {selected.extra_hours_portee === "commande" ? "Commande modifiée" : "Prestation supplémentaire acceptée"}
                       </div>
                     )}
                     {(selected.extra_hours_status !== "accepted" || multiJours) && (
                       <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
                         {suppOuverte && (
                           <button onClick={() => ouvrir("jour")} style={{ width:"100%", padding:"12px", borderRadius:12, border:`1px solid rgba(240,180,41,0.4)`, background:"rgba(240,180,41,0.08)", color:C.accentGold, fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"inherit", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
-                            ⏱ {multiJours ? "Heures supplémentaires aujourd'hui" : "Demander des heures supplémentaires"}
+                            ⏱ {multiJours ? "Prestation supplémentaire aujourd'hui" : "Demander une prestation supplémentaire"}
                           </button>
                         )}
                         {commandeOuverte && (
@@ -8336,7 +8336,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                     </>
                   ) : (
                     <>
-                      <h3 style={{ color:C.text, fontSize:17, fontWeight:800, margin:"0 0 6px" }}>⏱ Heures supplémentaires{pd ? " aujourd'hui" : ""}</h3>
+                      <h3 style={{ color:C.text, fontSize:17, fontWeight:800, margin:"0 0 6px" }}>⏱ Prestation supplémentaire{pd ? " aujourd'hui" : ""}</h3>
                       <p style={{ color:C.textSub, fontSize:13, margin:"0 0 16px", lineHeight:1.5 }}>
                         Le prestataire devra confirmer la demande.
                         {pd && " Elle ne vaut que pour la journée en cours ; pour les journées à venir, modifiez la commande."}

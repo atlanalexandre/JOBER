@@ -212,7 +212,7 @@ export async function rattraperProlongations({ SUPABASE_URL, headers, cleStripe,
         console.error(`[rattrapage heures supp] ${pi.id} remboursé : ${resultat.corps?.error || resultat.code}.`);
         if (m.client_id) {
           await notifier({ user_id: m.client_id, type: "mission", ref_id: missionId, title: "Prolongation remboursée",
-            body: `Les heures supplémentaires réglées (${euros((pi.amount_received || 0) / 100)}) n'ont pas pu être ajoutées à votre prestation : vous êtes intégralement remboursé.` },
+            body: `La prestation supplémentaire réglée (${euros((pi.amount_received || 0) / 100)}) n'a pas pu être ajoutée à votre prestation : vous êtes intégralement remboursé.` },
           SUPABASE_URL, headers).catch(e => console.error("[rattrapage heures supp] notification non envoyée :", e.message));
         }
       } else {

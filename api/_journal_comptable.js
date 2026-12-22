@@ -58,7 +58,7 @@ const idDe = (x) => (typeof x === "string" ? x : objet(x)?.id || "");
 /** Ce que paie le client, d'après les repères posés sur le paiement. */
 export function natureDuPaiement(charge) {
   const md = objet(charge)?.metadata || {};
-  if (md.type === "heures_supp") return "Heures supplémentaires";
+  if (md.type === "heures_supp") return "Prestation supplémentaire";
   if (md.type === "serie" || md.serie) return "Réservation (série)";
   if (md.mission) return "Réservation";
   if (objet(charge)?.invoice || md.plan || /^subscription/i.test(objet(charge)?.description || "")) {

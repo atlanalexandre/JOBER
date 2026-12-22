@@ -3214,7 +3214,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                           il ne change plus sur cette prestation (étude du 13/10/2026). */}
                       {tarifSuppFixe(m) !== null && (
                         <div style={{ color:C.textMuted, fontSize:11, marginTop:6 }}>
-                          Tarif des heures supplémentaires de cette prestation, déjà réglées par le client.
+                          Tarif des prestations supplémentaires déjà réglées par le client.
                         </div>
                       )}
                     </div>
