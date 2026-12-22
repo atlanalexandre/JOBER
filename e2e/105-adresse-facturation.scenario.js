@@ -74,9 +74,13 @@ test("réglages : l'adresse affichée et réenregistrée est celle du profil, m�
   await connexion(page, { email: c.email });
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
   await page.goto("/settings");
-  await page.getByRole("button", { name: "✏️ Modifier" }).last().click();
+  // Le bouton « Modifier » du bloc « Mon profil client », qui s'affiche une fois le rôle
+  // connu — et non celui de l'identité, au-dessus.
+  const bloc = page.getByText("Mon profil client", { exact: true }).locator("xpath=..");
+  await expect(bloc).toBeVisible({ timeout: 20_000 });
+  await bloc.getByRole("button", { name: "✏️ Modifier" }).click();
   await expect(page.getByPlaceholder("12 rue de la Paix").first()).toHaveValue("8 rue Haute", { timeout: 15_000 });
-  await page.getByRole("button", { name: /^Enregistrer/ }).last().click();
+  await page.getByPlaceholder("12 rue de la Paix").first().locator("xpath=ancestor::div[.//button[contains(., 'Enregistrer')]][1]").getByRole("button", { name: /Enregistrer/ }).last().click();
   await page.waitForTimeout(3000);
   const [p] = await sql(`select adresse, code_postal, ville from profiles where id = '${c.id}'`);
   expect(p, "l'enregistrement des réglages n'efface plus l'adresse").toEqual({ adresse: "8 rue Haute", code_postal: "75003", ville: "Paris" });

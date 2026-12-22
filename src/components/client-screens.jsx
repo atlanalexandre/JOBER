@@ -387,7 +387,10 @@ export function SettingsScreen({ role, onNavigate, onBack, onLogout }) {
           if(p){
             setUserName(`${p.prenom||""} ${p.nom||""}`.trim()); setEditPrenom(p.prenom||""); setEditNom(p.nom||"");
             if(p.rib){ setCpIban(p.rib); setCpRibEnregistre(p.rib); }
-            if(role === "client" && (p.adresse || p.code_postal || p.ville)){
+            // Sans condition de rôle : à un rechargement direct de /settings, l'écran
+            // se monte avant que le rôle soit connu. Ces champs n'apparaissent et ne
+            // s'enregistrent que dans le bloc client.
+            if(p.adresse || p.code_postal || p.ville){
               setCpAdresse(p.adresse||""); setCpCodePostal(p.code_postal||""); setCpVille(p.ville||"");
             }
           }
