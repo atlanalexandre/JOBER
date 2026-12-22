@@ -6605,8 +6605,8 @@ export default async function handler(req, res) {
         const fenetreSupp = fenetreHeuresSupp(finPremierJourMs(mission));
         if (!fenetreSupp.ouverte) {
           return res.status(400).json({
-            error: "La prestation est terminée depuis plus de 20 minutes : les heures supplémentaires "
-                 + "ne peuvent plus être demandées. Réservez une nouvelle prestation.",
+            error: "La prestation est terminée depuis plus de 20 minutes : une prestation supplémentaire "
+                 + "ne peut plus être demandée. Réservez une nouvelle prestation.",
           });
         }
       }
@@ -6622,7 +6622,7 @@ export default async function handler(req, res) {
       }
       // Refus si une demande est déjà en cours
       if (mission.extra_hours_status === "pending") {
-        return res.status(409).json({ error: "Une demande d'heures supplémentaires est déjà en attente de réponse" });
+        return res.status(409).json({ error: "Une demande de prestation supplémentaire est déjà en attente de réponse" });
       }
       // Une proposition chiffrée attend d'être réglée : en superposer une
       // seconde écraserait le tarif annoncé et le montant que le client
@@ -6646,7 +6646,7 @@ export default async function handler(req, res) {
         await notifier({
             user_id: mission.prestataire_id,
             type: "mission",
-            title: portee?.portee === "commande" ? "✏️ Demande de modification de commande" : "⏱ Demande d'heures supplémentaires",
+            title: portee?.portee === "commande" ? "✏️ Demande de modification de commande" : "⏱ Demande de prestation supplémentaire",
             body: portee?.portee === "commande"
               ? `Le client souhaite ajouter ${eh}h par jour sur les ${portee.jours} journée${portee.jours > 1 ? "s" : ""} à venir de la prestation. Acceptez ou refusez depuis l'application.`
               : `Le client souhaite prolonger la prestation de ${eh}h supplémentaire${eh > 1 ? "s" : ""}${portee ? " aujourd'hui" : ""}. Acceptez ou refusez depuis l'application.`,
@@ -6667,9 +6667,9 @@ export default async function handler(req, res) {
               body: resendBody({
                 from: RESEND_FROM,
                 to: [prestaEmail],
-                subject: "⏱ Demande d'heures supplémentaires",
+                subject: "⏱ Demande de prestation supplémentaire",
                 html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;background:#0A1628;color:#fff;padding:32px;border-radius:16px">
-                  <h2 style="color:#A29BFE;margin:0 0 12px">⏱ Heures supplémentaires demandées</h2>
+                  <h2 style="color:#A29BFE;margin:0 0 12px">⏱ Prestation supplémentaire demandée</h2>
                   <p>Le client souhaite prolonger la prestation de <strong style="color:#fff">${eh}h supplémentaire${eh > 1 ? "s" : ""}</strong>.</p>
                   <p style="margin-top:12px">Ouvrez l'application pour accepter ou refuser cette demande :</p>
                   <p style="margin-top:16px"><a href="${appUrl()}" style="display:inline-block;background:#10D98F;color:#fff;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:700;font-size:15px">Ouvrir ALANE</a></p>
@@ -6682,7 +6682,7 @@ export default async function handler(req, res) {
 
         // Web push au prestataire
         sendPushToUser(mission.prestataire_id, {
-          title: "⏱ Demande d'heures supplémentaires",
+          title: "⏱ Demande de prestation supplémentaire",
           body: `Le client souhaite prolonger la prestation de ${eh}h supplémentaire${eh > 1 ? "s" : ""}. Acceptez ou refusez dans l'app.`,
           url: "/",
         }, SUPABASE_URL, headers).catch(e => console.error("[missions/request_extra_hours] échec ignoré :", e?.message));
@@ -6740,7 +6740,7 @@ export default async function handler(req, res) {
         if (tarifFixe !== null && Math.abs(tarif - tarifFixe) > 0.001) {
           return res.status(409).json({
             code: "tarif_heures_supp_fixe", tarif: tarifFixe,
-            error: `Les heures supplémentaires de cette prestation ont déjà été réglées à ${euros(tarifFixe)}/h : `
+            error: `Les prestations supplémentaires de cette prestation ont déjà été réglées à ${euros(tarifFixe)}/h : `
               + "une nouvelle prolongation se fait à ce même tarif.",
           });
         }
@@ -6788,7 +6788,7 @@ export default async function handler(req, res) {
           return res.status(500).json({ error: "Votre réponse n'a pas pu être enregistrée. Réessayez." });
         }
         if (refusees.length === 0) {
-          return res.status(409).json({ error: "Aucune demande d'heures supplémentaires n'attend votre réponse : vous avez déjà répondu, et le client peut être en train de régler." });
+          return res.status(409).json({ error: "Aucune demande de prestation supplémentaire n'attend votre réponse : vous avez déjà répondu, et le client peut être en train de régler." });
         }
       }
 
@@ -6798,7 +6798,7 @@ export default async function handler(req, res) {
         await notifier({
             user_id: mission.client_id,
             type: "mission",
-            title: isAccepted ? "✅ Heures supplémentaires acceptées" : "❌ Heures supplémentaires refusées",
+            title: isAccepted ? "✅ Prestation supplémentaire acceptée" : "❌ Prestation supplémentaire refusée",
             body: isAccepted
               // Le tarif ANNONCÉ, et non part ÷ heures : sur une commande de
               // plusieurs journées, la part inclut leur nombre, et le client
@@ -6812,7 +6812,7 @@ export default async function handler(req, res) {
 
         // Web push au client
         sendPushToUser(mission.client_id, {
-          title: isAccepted ? "✅ Heures supplémentaires acceptées" : "❌ Heures supplémentaires refusées",
+          title: isAccepted ? "✅ Prestation supplémentaire acceptée" : "❌ Prestation supplémentaire refusée",
           body: isAccepted
             ? `Le prestataire a accepté la prolongation de ${extraH}h.`
             : "Le prestataire n'a pas pu accepter la prolongation.",

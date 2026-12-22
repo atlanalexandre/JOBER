@@ -5032,6 +5032,18 @@ demandes en attente sans le savoir. L'échec affiche désormais « Vos prestatio
 
 Ces résumés ont été remplacés le même jour par un renvoi aux CGPS (voir « Les contrats ne recopient plus les CGPS »).
 
+### « Prestation supplémentaire », jamais « heures supplémentaires »
+
+**22/12/2026, demande d'Alexandre.** « Heures supplémentaires » est le vocabulaire du salariat
+(Code du travail) : c'est un indice de subordination de plus, lu par un client, un prestataire,
+un contrôleur URSSAF ou un juge. Tout texte affiché, notifié ou envoyé dit désormais « prestation
+supplémentaire » — boutons et fenêtres des écrans client et prestataire, les deux FAQ,
+notifications, e-mail au prestataire, messages d'erreur, libellé du paiement Stripe et nature du
+journal comptable. Les noms internes (`heures_supp`, `extra_hours_*`), les commentaires et les
+journaux du serveur ne changent pas. `src/tests/prestation-supplementaire.test.js` le vérifie.
+**Reste** : l'article 6.2 des CGPS (« Lorsque le Client demande des heures supplémentaires… »),
+à modifier avec la prochaine version des CGPS, déjà en relecture chez l'avocate.
+
 ### « Prix total affiché avant paiement »
 
 **21/12/2026, décision d'Alexandre.** Le bandeau en haut de chaque page disait « Prix affiché =

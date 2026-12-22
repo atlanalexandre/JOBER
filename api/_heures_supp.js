@@ -175,13 +175,13 @@ export function porteeDemande(m, portee, nowMs = Date.now()) {
     const aVenir = jours.filter(j => j.debutMs > nowMs);
     if (!aVenir.length) {
       return { ok: false, detail: "Toutes les journées ont commencé : il n'y a plus de journée à modifier. "
-        + "Pour la journée en cours, demandez des heures supplémentaires." };
+        + "Pour la journée en cours, demandez une prestation supplémentaire." };
     }
     return { ok: true, portee: "commande", jours: aVenir.length, dernierJour: true, journee: aVenir[0].jour };
   }
   const enCours = jours.find(j => j.debutMs <= nowMs && nowMs <= j.finMs + DELAI_HEURES_SUPP_MS);
   if (!enCours) {
-    return { ok: false, detail: "Les heures supplémentaires se demandent pendant une journée de la prestation, "
+    return { ok: false, detail: "Une prestation supplémentaire se demande pendant une journée de la prestation, "
       + "jusqu'à 20 minutes après sa fin. Pour les journées à venir, modifiez la commande." };
   }
   return { ok: true, portee: "jour", jours: 1, dernierJour: enCours === jours[jours.length - 1], journee: enCours.jour };
