@@ -35,3 +35,11 @@ describe("adresse à proposer", () => {
     expect(src).toMatch(/adresseAProposer\(/);
   });
 });
+
+describe("réglages du client : l'adresse vient du profil", () => {
+  it("lue dans profiles, que lit la facture, et non seulement dans user_metadata (22/12/2026)", () => {
+    const src = readFileSync(new URL("../components/client-screens.jsx", import.meta.url), "utf8");
+    expect(src).toMatch(/select\("prenom,nom,rib,adresse,code_postal,ville"\)/);
+    expect(src).toMatch(/setCpAdresse\(p\.adresse\|\|""\)/);
+  });
+});

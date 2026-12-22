@@ -377,8 +377,21 @@ export function SettingsScreen({ role, onNavigate, onBack, onLogout }) {
       }
       // L'IBAN vit dans profiles.rib ; user_metadata n'est qu'un repli pour les
       // comptes qui l'y avaient enregistré avant le 24/09/2026.
-      supabase.from("profiles").select("prenom,nom,rib").eq("id",user.id).single()
-        .then(({ data:p })=>{ if(p){ setUserName(`${p.prenom||""} ${p.nom||""}`.trim()); setEditPrenom(p.prenom||""); setEditNom(p.nom||""); if(p.rib){ setCpIban(p.rib); setCpRibEnregistre(p.rib); } } });
+      // L'adresse aussi : c'est profiles que lit la facture, et que remplit la carte
+      // « Votre adresse de facturation ». Lue dans user_metadata seulement, une copie
+      // manquée laissait ces champs vides, et le prochain enregistrement des réglages
+      // effaçait l'adresse du profil (relecture du 22/12/2026).
+      supabase.from("profiles").select("prenom,nom,rib,adresse,code_postal,ville").eq("id",user.id).single()
+        .then(({ data:p, error })=>{
+          if (error) { console.error("[réglages client] profil illisible :", error.message); return; }
+          if(p){
+            setUserName(`${p.prenom||""} ${p.nom||""}`.trim()); setEditPrenom(p.prenom||""); setEditNom(p.nom||"");
+            if(p.rib){ setCpIban(p.rib); setCpRibEnregistre(p.rib); }
+            if(role === "client" && (p.adresse || p.code_postal || p.ville)){
+              setCpAdresse(p.adresse||""); setCpCodePostal(p.code_postal||""); setCpVille(p.ville||"");
+            }
+          }
+        });
       setEditTelephone(m.telephone||"");
     });
   },[]);

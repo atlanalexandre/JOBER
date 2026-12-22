@@ -64,3 +64,20 @@ test("avant toute réservation : rien n'est proposé", async ({ page }) => {
   await page.waitForTimeout(3000);
   await expect(page.getByText("🧾 Votre adresse de facturation")).toHaveCount(0);
 });
+
+test("réglages : l'adresse affichée et réenregistrée est celle du profil, même absente du compte (22/12/2026)", async ({ page }) => {
+  const c = await client();
+  // Comme après une carte « adresse de facturation » dont la copie dans le compte a échoué.
+  await sql(`update profiles set adresse = '8 rue Haute', code_postal = '75003', ville = 'Paris' where id = '${c.id}'`);
+  await sql(`update auth.users set raw_user_meta_data = raw_user_meta_data - 'adresse' - 'code_postal' - 'ville' where id = '${c.id}'`);
+  await sansTutoriel(page, c);
+  await connexion(page, { email: c.email });
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "✏️ Modifier" }).last().click();
+  await expect(page.getByPlaceholder("12 rue de la Paix").first()).toHaveValue("8 rue Haute", { timeout: 15_000 });
+  await page.getByRole("button", { name: /^Enregistrer/ }).last().click();
+  await page.waitForTimeout(3000);
+  const [p] = await sql(`select adresse, code_postal, ville from profiles where id = '${c.id}'`);
+  expect(p, "l'enregistrement des réglages n'efface plus l'adresse").toEqual({ adresse: "8 rue Haute", code_postal: "75003", ville: "Paris" });
+});

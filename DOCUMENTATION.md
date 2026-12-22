@@ -2326,6 +2326,9 @@ avec l'adresse de sa réservation la plus récente — jamais celle d'une presta
 `ville` (et leur copie courte dans `user_metadata`, que l'écran de réservation lit pour
 pré-remplir) ; « Plus tard » la masque jusqu'à la prochaine ouverture de l'application. Règle :
 `src/lib/adresse-facturation.js`. La facture lit cette adresse en priorité (voir §5, factures).
+L'écran des réglages du client lit lui aussi l'adresse dans `profiles` (22/12/2026) : il ne la
+lisait que dans `user_metadata`, et son enregistrement effaçait du profil une adresse que la
+carte y avait mise sans réussir à la copier dans le compte (`e2e/105`).
 
 **« Comment avez-vous connu ALANE ? »** (01/10/2026). Question **facultative**, posée à la
 dernière étape des deux inscriptions, client et prestataire. La propreté dominait les
