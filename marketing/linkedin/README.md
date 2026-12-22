@@ -80,7 +80,7 @@ marche ; 5. c'est ouvert (le jour de l'ouverture). Les jeudis ne doivent pas les
 | 03/12/2026 | Un besoin pour demain | réservation urgente : délai et surcoût réels |
 | 10/12/2026 | Chaque semaine, le même prestataire | réservation hebdomadaire (`_recurrence.js`) |
 | 17/12/2026 | Le cashback des clients | `CASHBACK_TIERS` (0,5 % à 1,5 % le 15/10/2026), `tauxCashback()` |
-| 24/12/2026 | Bonnes fêtes de la part de l'équipe ALANE — un message court, sans offre ni règle juridique | rien à vérifier : aucun chiffre, aucune promesse |
+| 24/12/2026 | Bonnes fêtes, et « ALANE arrive après les fêtes ! » (annonce d'Alexandre du 22/12/2026) — un message court : pas de date précise, pas d'offre, pas d'invitation à réserver, aucune règle juridique | rien d'autre que ce qui est dit : aucun chiffre, aucune promesse |
 | 31/12/2026 | Vœux : ce qui arrive en 2027 | rien d'annoncé qui ne soit décidé |
 | 07/01/2027 | Les questions qu'on nous pose | CGPS |
 
