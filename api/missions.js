@@ -1104,7 +1104,7 @@ async function handleEmailAction(req, res) {
     const corpsRefus = cascade?.mode === "remboursement"
       ? "Le prestataire pressenti n'est pas disponible, et aucun autre professionnel n'a pu être sollicité à temps : votre paiement vous sera intégralement remboursé."
       : cascade?.mode === "reprise"
-      ? "Le prestataire pressenti n'est pas disponible. Nous recherchons un autre professionnel pour votre mission ; à défaut, votre paiement vous sera intégralement remboursé. Inutile de réserver à nouveau."
+      ? "Le prestataire pressenti n'est pas disponible. Nous recherchons un autre professionnel pour votre prestation ; à défaut, votre paiement vous sera intégralement remboursé. Inutile de réserver à nouveau."
       : cascade
       ? "Le prestataire pressenti n'est pas disponible. Nous sollicitons un autre professionnel — votre réservation et votre paiement sont conservés."
       : `Le prestataire a décliné "${missionLabel}". Vous pouvez choisir un autre prestataire.`;
@@ -5293,7 +5293,7 @@ export default async function handler(req, res) {
         return res.status(400).json({
           error: Date.now() < (fenetreArrivee.ouvreArrivee || 0)
             ? `Trop tôt : la confirmation de présence s'ouvre 15 minutes avant le début${ouverture ? `, soit le ${ouverture}` : ""}.`
-            : "La fenêtre de pointage est expirée. Écrivez à direction@alane.fr pour faire constater votre intervention.",
+            : "Le délai pour signaler votre intervention est dépassé. Écrivez à direction@alane.fr pour faire constater votre intervention.",
         });
       }
 
@@ -5651,7 +5651,7 @@ export default async function handler(req, res) {
             + `À faire :\n`
             + `1. Entendre les deux parties — un signalement peut être une méprise.\n`
             + `2. Si la méprise est établie : rétablir l'accès du prestataire depuis le back-office.\n`
-            + `3. Si les faits sont confirmés : décider de la suite (avertissement, exclusion).\n`
+            + `3. Si les faits sont confirmés : décider de la suite prévue par les CGPS.\n`
             + `4. Vérifier au passage que la photo du profil correspond bien à la pièce d'identité déposée.`,
           user_email: emailClientRefus,
           user_id: caller.id,
@@ -6447,7 +6447,7 @@ export default async function handler(req, res) {
           : cascade.mode === "affectation"
             ? "Le prestataire pressenti n'est pas disponible. Un autre professionnel correspondant à votre mission vient d'être sollicité — votre réservation et votre paiement sont conservés."
             : cascade.mode === "reprise"
-              ? "Le prestataire pressenti n'est pas disponible. Nous recherchons un autre professionnel pour votre mission ; à défaut, votre paiement vous sera intégralement remboursé. Inutile de réserver à nouveau."
+              ? "Le prestataire pressenti n'est pas disponible. Nous recherchons un autre professionnel pour votre prestation ; à défaut, votre paiement vous sera intégralement remboursé. Inutile de réserver à nouveau."
             : cascade.mode === "remboursement"
               ? "Le prestataire pressenti n'est pas disponible, et aucun autre professionnel n'a pu être sollicité à temps : votre paiement vous sera intégralement remboursé."
               : "Le prestataire pressenti n'est pas disponible. Votre mission a été proposée à l'ensemble des professionnels du secteur — votre réservation et votre paiement sont conservés.";

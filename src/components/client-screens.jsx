@@ -6304,7 +6304,7 @@ export function PayslipScreen({ provider, prestation, onBack }) {
 
           {/* Détails prestation */}
           <div style={{ marginBottom:14 }}>
-            <div style={{ fontSize:11, color:C.textSub, fontWeight:600, marginBottom:10 }}>DÉTAILS DE LA MISSION</div>
+            <div style={{ fontSize:11, color:C.textSub, fontWeight:600, marginBottom:10 }}>DÉTAILS DE LA PRESTATION</div>
             {[
               ["Client",m.client],["Prestation",m.role],["Date",m.date],["Durée",`${billedHours} heures`],["Lieu","Paris, France"],
             ].map(([l,v])=>(
@@ -7440,7 +7440,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                   La prestation devait commencer il y a {retard} min. Il n'a pas encore confirmé être sur place.
                   {peutAnnulerSansFrais
                     ? " Contactez-le, ou annulez sans aucun frais si vous ne souhaitez plus attendre — vous serez intégralement remboursé, frais de service compris."
-                    : ` Il a peut-être simplement oublié de pointer. Passé ${seuilAnnul} min de retard, vous pourrez annuler sans frais.`}
+                    : ` Il a peut-être simplement oublié de signaler son arrivée. Passé ${seuilAnnul} min de retard, vous pourrez annuler sans frais.`}
                 </div>
                 <div style={{ display:"flex", gap:10 }}>
                   <button onClick={()=>onNavigate?.("chat", { ...selected, _missionId: selected.id })}
@@ -7656,7 +7656,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
           })()}
           {(selected.status === "open" || selected.status === "needs_replacement") && (<>
           <p style={{ color:C.text, fontWeight:700, fontSize:14, marginBottom:12 }}>
-            {candidatures.length === 0 ? "Aucune proposition reçue" : `${candidatures.length} candidature${candidatures.length > 1 ? "s" : ""} reçue${candidatures.length > 1 ? "s" : ""}`}
+            {candidatures.length === 0 ? "Aucune proposition reçue" : `${candidatures.length} proposition${candidatures.length > 1 ? "s" : ""} reçue${candidatures.length > 1 ? "s" : ""}`}
           </p>
           {candidatures.map(c => (
             <div key={c.id} style={{ background:"#0D1B3E", borderRadius:14, padding:"14px", marginBottom:10, border:`1px solid ${c.status==="accepted"?C.success:c.status==="rejected"?"rgba(242,94,94,0.3)":C.border}` }}>
@@ -10134,7 +10134,7 @@ export function MissionBroadcastScreen({ prestation, onChoose, onCancel: quitter
         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8, marginBottom:18 }}>
           {[
             { label:"Notifiés",   value:notifiedCount,   color:C.violet   },
-            { label:"Candidats",  value:accepted.length, color:C.success  },
+            { label:"Propositions",  value:accepted.length, color:C.success  },
             { label:"En attente", value:waiting,         color:C.textSub  },
           ].map(s=>(
             <div key={s.label} style={{ background:"#0D1B3E", borderRadius:12, padding:"12px 8px", textAlign:"center", border:`1px solid ${s.color}33` }}>
