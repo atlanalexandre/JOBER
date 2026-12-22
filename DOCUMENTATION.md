@@ -5071,7 +5071,9 @@ commerciale trompeuse). Elles deviennent « Quelles précautions prendre… » e
 l'indépendance du prestataire ? » : présomption réfragable, outils d'ALANE sans garantie, critères
 du juge (direction, contrôle, sanction), précautions concrètes, et rappel du prêt illicite de
 main-d'œuvre et du marchandage. `src/tests/faq-requalification-prudente.test.js` refuse le retour
-des anciennes formules. **Reste à décider par Alexandre** : l'article 4 des CGPS affirme encore
+des anciennes formules. Le 22/12/2026, la consigne « assurez les conditions de santé et de
+sécurité de son intervention dans vos locaux » est retirée de la liste des précautions : dire
+au client qu'il prend en charge la sécurité du prestataire chez lui est un indice de salariat. **Reste à décider par Alexandre** : l'article 4 des CGPS affirme encore
 « il n'existe aucun lien de subordination entre les parties ».
 
 ### Back-office : gestes d'argent et envois de masse confirmés

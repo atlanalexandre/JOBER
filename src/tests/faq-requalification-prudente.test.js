@@ -24,4 +24,8 @@ describe("FAQ : pas de promesse contre la requalification", () => {
   it("les réponses gardent leurs paragraphes et leurs puces", () => {
     expect(ecrans).toMatch(/paddingTop:12, whiteSpace:"pre-line" \}\}>\s*\{f\.a\}/);
   });
+  it("pas de consigne de santé et de sécurité au client : c'est un indice de salariat (22/12/2026)", () => {
+    expect(ecrans).not.toMatch(/conditions de santé et de sécurité de son intervention/);
+  });
 });
+
