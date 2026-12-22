@@ -1801,6 +1801,11 @@ Deux garde-fous depuis le 21/12/2026 : un profil sans rue (ville ou code postal 
 place à l'adresse complète de la prestation ; et une prestation déclarée **chez un tiers**
 (`missions.tiers_declaration`, CGPS art. 10B) n'est jamais reprise — c'est l'adresse du client
 du client. Limite connue : `missions` n'a pas de code postal, l'adresse reprise n'en porte donc pas.
+Le cas restant — un professionnel sans rue dans son profil qui réserve chez un tiers, donc sans
+adresse reprenable — est fermé à la réservation (22/12/2026) : le formulaire demande alors son
+adresse de facturation (rue, code postal à cinq chiffres, ville), bloque « Confirmer & payer »
+tant qu'elle est incomplète, et l'écrit dans `profiles` avant le paiement (`besoinAdresseFact`,
+`client-screens.jsx` ; `e2e/106`).
 
 **Numérotation — une série par prestataire** (16/11/2026). Chaque prestataire est l'émetteur de
 ses factures : sa numérotation doit être continue et sans trou (art. 242 nonies A, annexe II au
