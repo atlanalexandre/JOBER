@@ -80,7 +80,7 @@ marche ; 5. c'est ouvert (le jour de l'ouverture). Les jeudis ne doivent pas les
 | 03/12/2026 | Un besoin pour demain | réservation urgente : délai et surcoût réels |
 | 10/12/2026 | Chaque semaine, le même prestataire | réservation hebdomadaire (`_recurrence.js`) |
 | 17/12/2026 | Le cashback des clients | `CASHBACK_TIERS` (0,5 % à 1,5 % le 15/10/2026), `tauxCashback()` |
-| 24/12/2026 | 5 réflexes pour travailler avec un indépendant | FAQ client « Comment préserver l'indépendance du prestataire ? » (`client-screens.jsx`), reprise sur le fond |
+| 24/12/2026 | Bonnes fêtes de la part de l'équipe ALANE — un message court, sans offre ni règle juridique | rien à vérifier : aucun chiffre, aucune promesse |
 | 31/12/2026 | Vœux : ce qui arrive en 2027 | rien d'annoncé qui ne soit décidé |
 | 07/01/2027 | Les questions qu'on nous pose | CGPS |
 
@@ -89,6 +89,12 @@ Après le 07/01/2027 : proposer à Alexandre un nouveau calendrier dans le résu
 **La plateforme n'est pas encore ouverte** (précision d'Alexandre du 22/12/2026) : les publications
 continuent, mais aucune n'invite à réserver ni ne demande « avez-vous un besoin pour les fêtes ? ».
 On présente ALANE, on ne vend pas encore une prestation.
+
+**Aucune publication sur l'indépendance, la requalification ou les « bonnes pratiques »** (avis
+transmis par Alexandre le 22/12/2026) tant que le fonctionnement de la plateforme n'a pas été
+validé par l'avocate : décrire en public des règles que le produit ne respecte pas encore
+(réservations à l'heure en hôtellerie, par exemple) créerait une contradiction exploitable contre
+ALANE. Le sujet « 5 réflexes » est retiré du calendrier pour cette raison.
 
 **Vocabulaire interdit** (avis d'une avocate, 21/12/2026) : jamais « renfort », « extra », « remplacer
 un salarié », « intégrer votre équipe », ni aucune promesse de sécurité juridique (« sans risque »,
