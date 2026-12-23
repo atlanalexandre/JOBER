@@ -1351,6 +1351,24 @@ export async function appliquerHeuresSupp({ missionId, paymentIntent, clientId, 
   return reponseHS(200, { ok: true, hours: parJournee ? mission.hours : nouvellesHeures, montant_total: nouveauTotal });
 }
 
+// Trace l'ouverture d'un litige dans `bo_logs` (action `litige_ouvert`). Un
+// échec est journalisé, jamais bloquant : le litige existe, seule la relance
+// retombera sur la fin de la prestation.
+async function ecrireJournalLitige(missionId) {
+  const url = (process.env.VITE_SUPABASE_URL || "").replace(/\s/g, "");
+  const cle = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").replace(/\s/g, "");
+  try {
+    const r = await fetch(`${url}/rest/v1/bo_logs`, {
+      method: "POST",
+      headers: { "apikey": cle, "Authorization": `Bearer ${cle}`, "Content-Type": "application/json", "Prefer": "return=minimal" },
+      body: JSON.stringify({ action: "litige_ouvert", target_id: missionId }),
+    });
+    if (!r.ok) console.error(`[dispute] ouverture de ${missionId} non journalisée (${r.status}).`);
+  } catch (e) {
+    console.error(`[dispute] ouverture de ${missionId} non journalisée :`, e.message);
+  }
+}
+
 export default async function handler(req, res) {
   // GET → one-click email action (accept/refuse mission from email link)
   if (req.method === "GET") return handleEmailAction(req, res);
@@ -2854,6 +2872,10 @@ export default async function handler(req, res) {
         console.error(`[dispute] passage en litige refusé pour ${mission_id} : ${patchLitige.status}`);
         return res.status(409).json({ error: "Ce signalement n'a pas pu être enregistré — la prestation a peut-être changé d'état. Rechargez la page." });
       }
+
+      // La date d'ouverture, que la base ne portait pas : la relance quotidienne
+      // des litiges sans décision en a besoin (api/_litiges.js, 23/12/2026).
+      await ecrireJournalLitige(mission_id);
 
       // Ticket de support. Son échec était également ignoré : le backoffice liste les
       // prestations en litige, le litige ne disparaissait donc pas complètement, mais

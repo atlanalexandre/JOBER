@@ -1534,6 +1534,7 @@ Les 78 fichiers de `/api` — 21 points d'entrée et 57 modules partagés préfi
 | `_auth.js`, `_email.js` | Fonctions partagées — `verifyUser`, envoi d'emails, hachage. `sendEmail()` rend `true` (accepté), `false` (refus durable de Resend, sans second essai), `null` (clé absente, rien n'est tenté) ou rien (`undefined` : deux pannes — une limite de débit 429 compte pour une panne). Les trois dernières issues sont fausses pour qui teste `if (envoye)` (29/10/2026) |
 | `stripe-intent.js` | PaymentIntent, SetupIntent, portail de facturation, suppression de carte. **L'identifiant client Stripe se lit dans `profiles.stripe_customer_id`, jamais dans le corps de la requête** — helper `clientStripeDuCompte()`, qui le crée et le persiste s'il manque. Depuis le 18/12/2026, il le **cherche d'abord chez Stripe** par `metadata['supabase_id']` : un client créé dont l'identifiant n'avait pas pu être enregistré était recréé au-delà des 24 h de la clé d'idempotence, et la carte mémorisée sur le premier devenait inutilisable. Le portail d'abonnement revient toujours sur `appUrl()`, jamais sur l'en-tête Origin ou Referer choisi par l'appelant. Le PaymentIntent porte toujours ce `customer` : sans lui, Stripe refuse toute confirmation avec une carte enregistrée Tout identifiant de carte reçu du navigateur passe par le contrôle de format `^pm_[A-Za-z0-9]+$` avant d'entrer dans une adresse Stripe appelée avec la clé secrète — le paiement d'heures supplémentaires y échappait jusqu'au 11/11/2026 |
 | `_dependance.js` | Détection de la dépendance économique et de l'intégration durable (CGPS art. 10D) — `couplesADependance()`. Seuils réglables par `platform_settings.seuils_dependance`. Exposé au backoffice par l'action `signaux_dependance` |
+| `_litiges.js` | **Relance quotidienne** à l'administration des litiges sans décision depuis plus de 48 h (🔴 au-delà de 72 h) — `relancerLitiges()`, appelée par la tâche `documents`. Ne tranche jamais |
 | `_avoirs.js` | **Avoirs** sur une facture déjà émise quand la prestation est remboursée — `assurerAvoir()` (rappelable sans risque), `avoirApresRemboursement()`. Série `AV-…` par prestataire, archivée dans `factures_archives`. Voir « Avoirs » plus bas |
 | `_cashback.js` | Le cashback en réduction du paiement — `reductionCashback()`, `debiterCashback()`, `restituerCashback()`, `plafonnerRemboursement()`. Importé aussi par `payment.jsx` : le tunnel AFFICHE la réduction avec la même fonction que celle qui la calcule côté serveur |
 | `_paiement.js` | Vérification d'un paiement de réservation — `verifierPaiementReservation()`, `controlerPaiement()`, `delaiReponseMinutes()`. Appelé par `assign_after_payment` et `affecter_tiers` **avant toute autre opération** : le paiement est relu chez Stripe (abouti, en euros, non remboursé, `metadata[mission]` et `metadata[client]` égaux à la prestation et à l'appelant, montant de la prestation). Refuse tout identifiant `wallet_…`. Calcule aussi le délai de réponse du prestataire. Voir §6 « Réserver : ce qui est vérifié, et quand » ; `paiementsAboutisDe()` (13/11/2026) : les paiements de réservation aboutis d'une prestation, lus chez Stripe — la clôture des demandes dépassées les rembourse au lieu de les ignorer |
@@ -5379,6 +5380,14 @@ désormais de ce que le client a **encore** réglé : clôturée (`payout_amount
 (le dû, déjà net) et des frais égaux à `montant_total − payout_amount` ; pas encore, le prix payé
 moins ce que Stripe a déjà rendu sur le paiement, relu avant d'exécuter (illisible : rien n'est
 exécuté). Le partage avec le prestataire (`resteAuPrestataire()`) part de la même base.
+
+**Relance des litiges sans décision** (23/12/2026, `api/_litiges.js`). Une fois une décision
+proposée, tout est automatique ; mais rien n'obligeait à en proposer une, et un litige oublié gardait
+le paiement bloqué sans limite. Chaque jour (tâche `documents`, 7 h UTC), l'administration reçoit
+la liste des litiges qui attendent une décision depuis plus de **48 h** — sans proposition, ou
+proposition frappée d'opposition — signalés 🔴 au-delà des **72 h** promises au client. La relance
+ne tranche jamais. La date d'ouverture est écrite dans `bo_logs` (action `litige_ouvert`) par
+`dispute` ; pour un litige plus ancien, la fin prévue de la prestation la remplace, et l'e-mail le dit.
 
 ### Une prestation faite ne s'annule plus
 
