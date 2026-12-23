@@ -33,6 +33,7 @@ import { appliquerGarantie, estDebutDeMois, noterReleves } from "./_garantie.js"
 import { recompenserInvitations } from "./_invitation.js";
 import { relancerReferences } from "./_references.js";
 import { relancerLitiges } from "./_litiges.js";
+import { expirerReports } from "./_report.js";
 import { arriveeSignaleeATemps } from "./_annulation.js";
 
 /**
@@ -2869,6 +2870,10 @@ ${(() => {
           }
         }
       } catch(e) { console.error("end-notif in reminders error:", e); }
+
+      // Demandes de report sans réponse à l'échéance : elles tombent, la
+      // prestation reste à sa date, le client est prévenu (api/_report.js).
+      await expirerReports({ supabaseUrl: SUPABASE_URL, headers, notifier });
 
       return res.status(200).json({ success: true, reminders: sent, validationReminders: validationSent, autoValidated, endNotifSent, missions: missions.length, versements: bilan.versements, inscriptions: bilan.inscriptions, orphelins: bilan.orphelins });
     } catch (e) {
