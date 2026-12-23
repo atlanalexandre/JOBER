@@ -4638,6 +4638,7 @@ Règle décidée par Alexandre le 30/09/2026 :
 | « Oui, elle a eu lieu » | peu importe | `complete` — autorisé sans confirmation du prestataire **pour une prestation jamais pointée dont l'horaire est passé**, et seulement elle |
 | « Non, personne n'est venu » | non | `cancel_client` : le retard dépasse le seuil de défaillance, **remboursement intégral, frais compris** (CGPS 8.2) |
 | « Non, personne n'est venu » | **oui** | `cancel_client` répond **409 `presence_declaree`** : parole contre parole, c'est un **litige** (`dispute`), qui gèle le virement ; l'équipe tranche |
+| « Non, elle n'a pas eu lieu » — **arrivée signalée à l'heure**, pas de démarrage | — | `cancel_client` répond **409 `arrivee_signalee`** : c'est un **litige** (23/12/2026) |
 | pas de réponse | — | validation automatique 24 h après l'heure de fin prévue, comme avant |
 
 La question part de la tâche planifiée (toutes les 2 h), avec la relance « pointage
@@ -4645,6 +4646,20 @@ manquant » du prestataire, **une seule fois** : une notification `La prestation
 lieu ?` portant `ref_id` sert de témoin. `cancel_client` refuse désormais **toute** annulation
 d'une prestation dont le prestataire a confirmé la fin — le client pouvait jusque-là se
 rembourser, frais compris, alors que le prestataire déclarait avoir travaillé.
+
+**Client absent à l'arrivée** (revue du 23/12/2026, `e2e/109`). Les CGPS (art. 8.1) disent :
+« Si le Client ne se présente pas, le montant intégral de la prestation est dû au Prestataire. »
+Or `cancel_client` ignorait `arrived_at` : le retard se mesurait à l'horloge, si bien qu'un client
+absent qui annulait — ou répondait « personne n'est venu » — une fois le seuil passé était
+remboursé en entier, frais compris, et le prestataire venu ne touchait rien. Désormais
+`arriveeSignaleeATemps()` (`api/_annulation.js`) : arrivée signalée, pas de démarrage, retard
+d'arrivée (`arrival_delay_minutes`) sous le seuil → `cancel_client` refuse (409
+`arrivee_signalee`) **avant tout remboursement**, et `dispute` accepte ce cas comme celui de la fin
+confirmée. Le litige gèle le versement ; l'équipe tranche (« verser » paie la durée prévue). Une
+arrivée signalée **après** le seuil reste une défaillance : l'annulation sans frais demeure. Les
+messages de la tâche planifiée ne disent plus « arrivée non signalée » à qui l'a signalée
+(« Prestation non démarrée ⚠️ » ; au client : « votre prestataire a signalé son arrivée sur
+place »), et l'écran du client propose « Non, elle n'a pas eu lieu », qui ouvre le signalement.
 
 ### L'accueil client montre la prochaine prestation
 

@@ -11,7 +11,7 @@ import { calculerFrais, lireFraisService, lireFraisServiceEtat } from "./_montan
 import { lireComptesAuth } from "./_auth.js";
 import { motsSuspects, signalerAuBackOffice } from "./_moderation.js";
 import { alerteExterieureDue, nomExpediteur, texteSmsMessage, DELAI_NON_LU_MS, HISTORIQUE_MAX } from "./_messagerie.js";
-import { sansPrestataireTrouve, fraisRetenusAnnulationClient } from "./_annulation.js";
+import { sansPrestataireTrouve, fraisRetenusAnnulationClient, arriveeSignaleeATemps } from "./_annulation.js";
 import { verifierPaiementReservation, delaiReponseMinutes, rembourserDoublonPaiement, messageDoublon } from "./_paiement.js";
 import { abonnementEchu, retrograderEnGratuit } from "./_abonnement.js";
 import { prixHeuresSupp, tarifSuppValide, TARIF_SUPP_MIN, TARIF_SUPP_MAX, surPlusieursJours, porteeDemande, joursFactures,
@@ -2768,7 +2768,7 @@ export default async function handler(req, res) {
       // l'identifiant part directement dans une URL PostgREST.
       if (!isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
 
-      const mr = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,status,client_id,prestataire_id,metier,sector,date,date_debut,date_fin,heure_debut,hours,started_at,validation_prestataire,titre,montant_total,payout_due_at`, { headers });
+      const mr = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,status,client_id,prestataire_id,metier,sector,date,date_debut,date_fin,heure_debut,hours,started_at,arrived_at,arrival_delay_minutes,validation_prestataire,titre,montant_total,payout_due_at`, { headers });
       const missions = await mr.json();
       const mission = Array.isArray(missions) && missions[0];
       if (!mission) return res.status(404).json({ error: "Prestation introuvable" });
@@ -2783,8 +2783,11 @@ export default async function handler(req, res) {
       // a confirmé la fin. Le passage en `disputed` la fait sortir du filtre
       // `status=eq.assigned` de l'auto-validation : les fonds cessent d'être
       // libérables tant que le litige n'est pas tranché.
+      // Même chose quand le prestataire a signalé son arrivée à l'heure sans
+      // démarrer : le client ne peut plus annuler de lui-même (arrivee_signalee),
+      // le litige est son seul recours (23/12/2026).
       const contestableAvantValidation =
-        mission.status === "assigned" && mission.validation_prestataire;
+        mission.status === "assigned" && (mission.validation_prestataire || arriveeSignaleeATemps(mission));
       if (mission.status !== "completed" && !contestableAvantValidation) {
         return res.status(400).json({
           error: "Un litige ne peut être signalé qu'une fois la prestation terminée.",
@@ -4174,7 +4177,7 @@ export default async function handler(req, res) {
       if (!isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
 
       const mRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,client_id,prestataire_id,status,stripe_payment_intent,montant_total,metier,sector,date,heure_debut,hours,tarif_horaire,date_debut,date_fin,arrived_at,started_at,validation_prestataire,heures_ajoutees_detail,extra_hours_appliquees,extra_hours_tarif,extra_hours_payment_intent,heures_ajoutees_total`,
+        `${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,client_id,prestataire_id,status,stripe_payment_intent,montant_total,metier,sector,date,heure_debut,hours,tarif_horaire,date_debut,date_fin,arrived_at,arrival_delay_minutes,started_at,validation_prestataire,heures_ajoutees_detail,extra_hours_appliquees,extra_hours_tarif,extra_hours_payment_intent,heures_ajoutees_total`,
         { headers }
       );
       const mData = await mRes.json();
@@ -4194,6 +4197,17 @@ export default async function handler(req, res) {
         return res.status(409).json({
           code: "presence_declaree",
           error: "Le prestataire a confirmé être intervenu. Si ce n'est pas le cas, signalez-le : notre équipe examine la situation et vous répond sous 72 h.",
+        });
+      }
+      // Le prestataire a signalé son arrivée à l'heure, la prestation n'a pas
+      // démarré : client absent, ou désaccord sur place. Ni l'annulation ni le
+      // « personne n'est venu » ne remboursent d'office — l'équipe tranche par
+      // un litige, qui gèle le versement (api/_annulation.js, 23/12/2026).
+      if (arriveeSignaleeATemps(mission)) {
+        return res.status(409).json({
+          code: "arrivee_signalee",
+          error: "Le prestataire a signalé son arrivée sur place à l'heure prévue : la prestation ne peut plus être annulée d'ici. "
+               + "Si elle n'a pas pu avoir lieu, signalez-le : notre équipe examine la situation et vous répond sous 72 h. Le paiement reste bloqué d'ici là.",
         });
       }
       // Une prestation COMMENCÉE ne s'annule plus : l'annulation rendait tout

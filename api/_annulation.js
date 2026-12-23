@@ -32,3 +32,36 @@ export function sansPrestataireTrouve(mission) {
 export function fraisRetenusAnnulationClient(mission, { retardPrestataire = false } = {}) {
   return !retardPrestataire && !sansPrestataireTrouve(mission);
 }
+
+/**
+ * Le seuil de retard qui ouvre au client le droit d'annuler sans frais :
+ * min(60 min, max(20 min, 25 % de la durée prévue)). Même règle que
+ * `cancel_client` et que la déclaration d'absence d'une journée.
+ */
+export function seuilRetardMin(heures) {
+  const dureeMin = Math.max(1, Number(heures) || 1) * 60;
+  return Math.min(60, Math.max(20, Math.round(dureeMin * 0.25)));
+}
+
+/**
+ * Le prestataire a-t-il signalé son arrivée À TEMPS, sans avoir démarré ?
+ * (revue du 23/12/2026)
+ *
+ * C'est la situation du client absent — ou injoignable — à l'heure convenue.
+ * Les CGPS (art. 8.1) disent : « Si le Client ne se présente pas, le montant
+ * intégral de la prestation est dû au Prestataire. » Or le client pouvait
+ * encore annuler de lui-même, ou répondre « personne n'est venu » : il était
+ * remboursé — en entier, frais compris, dès le seuil de retard passé, puisque
+ * le retard se mesurait à l'horloge sans regarder l'arrivée — et le
+ * prestataire, venu pour rien, ne touchait rien.
+ *
+ * Parole contre parole : c'est l'équipe qui tranche, par un litige, comme
+ * quand le prestataire a confirmé la fin (décision du 30/09/2026). Une
+ * arrivée signalée APRÈS le seuil reste une défaillance du prestataire : le
+ * client garde le droit d'annuler sans frais.
+ */
+export function arriveeSignaleeATemps(m) {
+  if (!m || m.status !== "assigned" || !m.arrived_at || m.started_at) return false;
+  const retard = Number(m.arrival_delay_minutes);
+  return !(Number.isFinite(retard) && retard >= seuilRetardMin(m.hours));
+}
