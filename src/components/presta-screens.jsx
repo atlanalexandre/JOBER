@@ -265,7 +265,7 @@ function AbsenceModal({ mission, onClose, onDeclaree }) {
           <button onClick={onClose} style={{ background:"transparent", border:"none", color:C.textSub, cursor:"pointer", fontSize:20, lineHeight:1, padding:"0 4px" }}>×</button>
         </div>
         <div style={{ color:C.textSub, fontSize:12, lineHeight:1.6, marginBottom:14 }}>
-          Vous ne pourrez pas assurer une journée de cette prestation ? Déclarez-la le plus tôt possible :
+          Vous ne pourrez pas assurer une journée de cette prestation ? Signalez-la dès que possible :
           le client est prévenu et cette journée lui est remboursée. Elle ne vous est pas versée et ne compte pas
           dans votre quota. Les autres journées sont maintenues.
         </div>
