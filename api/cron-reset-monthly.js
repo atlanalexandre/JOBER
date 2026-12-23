@@ -32,6 +32,7 @@ import { rafraichirStatutCompte } from "./_connect.js";
 import { appliquerGarantie, estDebutDeMois, noterReleves } from "./_garantie.js";
 import { recompenserInvitations } from "./_invitation.js";
 import { relancerReferences } from "./_references.js";
+import { arriveeSignaleeATemps } from "./_annulation.js";
 
 /**
  * Un refus de virement qui passera de lui-même : solde disponible
@@ -2727,7 +2728,7 @@ ${(() => {
       let endNotifSent = 0;
       try {
         const enRes = await fetch(
-          `${SUPABASE_URL}/rest/v1/missions?status=eq.assigned&end_notif_sent=not.is.true&select=id,client_id,prestataire_id,metier,sector,date,date_debut,date_fin,heure_debut,hours,ville,started_at`,
+          `${SUPABASE_URL}/rest/v1/missions?status=eq.assigned&end_notif_sent=not.is.true&select=id,client_id,prestataire_id,metier,sector,date,date_debut,date_fin,heure_debut,hours,ville,started_at,arrived_at,arrival_delay_minutes,arrivee_localisation,identite_statut`,
           { headers }
         );
         const enMissions = await enRes.json().catch(() => []);
@@ -2797,7 +2798,20 @@ ${(() => {
           for (const m of sansPointage) {
             try {
               const mLabel2 = esc(m.metier || m.sector || "Prestation");
-              if (m.prestataire_id) {
+              // Arrivée signalée, démarrage jamais fait : le plus souvent un
+              // client absent. Le prestataire lisait « vous n'avez pas signalé
+              // votre arrivée », et le client « votre prestataire n'a pas
+              // signalé son arrivée » — deux affirmations fausses (23/12/2026).
+              const arrive = Boolean(m.arrived_at);
+              if (m.prestataire_id && arrive) {
+                await notifier({
+                    user_id: m.prestataire_id,
+                    type: "mission",
+                    title: "Prestation non démarrée ⚠️",
+                    body: `Vous avez signalé votre arrivée pour « ${mLabel2} », mais pas le démarrage. Si vous êtes intervenu, confirmez la fin depuis l'application. Si le client était absent, écrivez à direction@alane.fr : votre arrivée est enregistrée, et le paiement ne peut pas lui être rendu sans examen.`,
+                  }, SUPABASE_URL, headers).catch(e => console.error("[cron-reset-monthly/reminders] échec ignoré :", e?.message));
+              }
+              if (m.prestataire_id && !arrive) {
                 await notifier({
                     user_id: m.prestataire_id,
                     type: "mission",
@@ -2805,7 +2819,11 @@ ${(() => {
                     body: `L'horaire de votre prestation « ${mLabel2} » est dépassé et vous n'avez pas signalé votre arrivée. Si vous êtes intervenu, confirmez la fin depuis l'application : votre client est interrogé, et s'il indique que personne n'est venu sans que vous l'ayez confirmée, il est remboursé.`,
                   }, SUPABASE_URL, headers).catch(e => console.error("[cron-reset-monthly/reminders] échec ignoré :", e?.message));
               }
-              if (smsEnabled && m.prestataire_id) {
+              if (smsEnabled && m.prestataire_id && arrive) {
+                const tel = userMap[m.prestataire_id]?.meta?.telephone;
+                if (tel) await sendSms(BREVO_API_KEY, tel, smsTexte(`ALANE - Prestation ${mLabel2} non demarree. Si vous etes intervenu, confirmez la fin dans l'application. Client absent : ecrivez a direction@alane.fr. alane.fr`));
+              }
+              if (smsEnabled && m.prestataire_id && !arrive) {
                 const tel = userMap[m.prestataire_id]?.meta?.telephone;
                 if (tel) await sendSms(BREVO_API_KEY, tel, smsTexte(`ALANE - Arrivee non signalee : votre prestation ${mLabel2} devait avoir commence. Si vous etes intervenu, confirmez la fin dans l'application, sinon votre client pourra etre rembourse. alane.fr`));
               }
@@ -2829,7 +2847,13 @@ ${(() => {
                   await notifier({
                     user_id: m.client_id, type: "mission", ref_id: m.id,
                     title: titreQuestion,
-                    body: `Votre prestataire n'a pas signalé son arrivée pour « ${mLabel2} ». Dites-nous si la prestation a bien eu lieu : `
+                    // Arrivée PROUVÉE seulement (position sur place ou identité
+                    // confirmée) : sinon, « personne n'est venu » rembourse
+                    // toujours, et le message le dit.
+                    body: arriveeSignaleeATemps({ ...m, status: "assigned" })
+                      ? `Votre prestataire a signalé son arrivée sur place pour « ${mLabel2} », mais la prestation n'a pas démarré. `
+                        + "Si elle n'a pas eu lieu, signalez-le depuis l'application : notre équipe examine la situation. Sans réponse de votre part sous 24 h, elle sera considérée comme réalisée."
+                      : `Votre prestataire n'a pas signalé son arrivée pour « ${mLabel2} ». Dites-nous si la prestation a bien eu lieu : `
                         + "si personne n'est venu, vous êtes intégralement remboursé. Sans réponse de votre part sous 24 h, elle sera considérée comme réalisée.",
                   }, SUPABASE_URL, headers).catch(e => console.error(`[sans-pointage] question au client non envoyée pour ${m.id} :`, e?.message));
                 }
