@@ -4568,6 +4568,8 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
       // étant limité au quota gratuit.
       setPlanActuel(planJson?.plan || prof?.plan_abonnement || "free");
       if (planJson?.limite_mensuelle != null) setLimiteMensuelle(Number(planJson.limite_mensuelle));
+      // Les jours comptés par le serveur, avec la règle de l'acceptation (23/12/2026).
+      const joursServeur = planJson?.jours_utilises != null ? Number(planJson.jours_utilises) : null;
       setPlanLoaded(true);
       const getAmt = montantPrestataire;
       // L'échec était ignoré : chiffres à 0, historique, litiges et revenus vides,
@@ -4648,8 +4650,11 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
       } catch (e) {
         console.error("[avis] relecture impossible :", e.message);
       }
-      const assignedNow = allM.filter(m=>m.status==="assigned").length;
-      setMissionsUsedMonth(doneMois.length + assignedNow);
+      // En jours, comme le quota (CGPS 6B.2) : le serveur fait foi ; à défaut,
+      // le même calcul ici. Il comptait des prestations — « 1/2 » pour une
+      // série de dix jours (23/12/2026).
+      const assignedNow = allM.filter(m=>m.status==="assigned").reduce((t,m)=>t+nombreDeJours(m),0);
+      setMissionsUsedMonth(joursServeur != null ? joursServeur : doneMois.reduce((t,m)=>t+nombreDeJours(m),0) + assignedNow);
       const { data: docsArr } = await supabase.from("documents").select("type,verified").eq("prestataire_id", u.id);
       const uploaded = (Array.isArray(docsArr)?docsArr:[]).map(d=>d.type);
       // « Envoyé » et « validé par le backoffice » sont deux états distincts :
@@ -4715,6 +4720,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
       }
       setPlanActuel(planJson?.plan || profRes.data?.plan_abonnement || "free");
       if (planJson?.limite_mensuelle != null) setLimiteMensuelle(Number(planJson.limite_mensuelle));
+      if (planJson?.jours_utilises != null) setMissionsUsedMonth(Number(planJson.jours_utilises));
     };
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);

@@ -36,8 +36,9 @@ function simulerBase({ mission, ecritureRend }) {
     if (String(url).includes("/rest/v1/missions") && methode === "GET" && String(url).includes("status=eq.pending_acceptance")) return ok([mission]);
     if (String(url).includes("/rest/v1/missions") && methode === "PATCH" && String(url).includes("status=eq.pending_acceptance")) return ok(ecritureRend);
     if (String(url).includes("/rest/v1/missions") && methode === "PATCH") return ok([{ id: MISSION }]);
-    // Quota du plan (acceptation) : il reste des places.
-    if (String(url).includes("/rpc/check_prestataire_slot")) return ok(5);
+    // Quota du plan (acceptation), compté en jours depuis le 23/12/2026 : une
+    // prestation d'un jour, aucune autre acceptée, rien de fait ce mois-ci.
+    if (String(url).includes("select=date_debut,date_fin") && String(url).includes("id=eq.")) return ok([{ date_debut: null, date_fin: null }]);
     return ok([]);
   });
 }
