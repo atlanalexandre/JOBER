@@ -9,6 +9,7 @@ import { contenusSuspects, signalerAuBackOffice } from "./_moderation.js";
 import { lireComptesAuth } from "./_auth.js";
 
 import { montantsDeCloture, nombreDeJours } from "./_cloture.js";
+import { joursAuQuota, lireJoursAbsents } from "./_absences.js";
 import { accordRepute, executerResolution, libelleResolution } from "./_resolution.js";
 import { aPurger, TYPES_A_PURGER } from "./_conservation.js";
 import { STATUTS_EN_COURS, VERSEMENTS_DUS, creancesOuvertes, resilierAbonnement, effacerPieces, anonymiserPrestations, supprimerCompteAuth } from "./_suppression.js";
@@ -2708,7 +2709,7 @@ ${(() => {
               autoValidated++;
               // Le quota du mois, comme à la validation par le client : sans lui,
               // une prestation validée automatiquement ne comptait nulle part.
-              if (m.prestataire_id) await compterAuQuota(m.prestataire_id, nombreDeJours(m), SUPABASE_URL, headers, "cron/validation automatique");
+              if (m.prestataire_id) await compterAuQuota(m.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "cron/validation automatique") }, nombreDeJours(m)), SUPABASE_URL, headers, "cron/validation automatique");
               // Série hebdomadaire : même suite que la validation par le client
               // (`complete`). Sans elle, une semaine validée automatiquement
               // arrêtait la série sans que personne le sache.
