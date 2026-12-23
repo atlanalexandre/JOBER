@@ -642,7 +642,34 @@ async function fermerDiffusion(diffusionId, clientId, prestataireRetenu, motif, 
 // directe d'une prestation payée (`candidater`). Deux copies de cette règle
 // auraient fini par diverger, comme celles de l'action `accept`.
 // Renvoie null si le prestataire peut prendre une prestation, sinon { error, limit_reached }.
-async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers) {
+// Les jours des prestations déjà ACCEPTÉES (hors `exclure`).
+async function joursEngages(prestataireId, SUPABASE_URL, headers, exclure = null) {
+  const er = await fetch(`${SUPABASE_URL}/rest/v1/missions?prestataire_id=eq.${prestataireId}&status=eq.assigned`
+    + (exclure ? `&id=neq.${exclure}` : "") + "&select=date_debut,date_fin&limit=1000", { headers });
+  const engagees = await er.json().catch(() => null);
+  if (!er.ok || !Array.isArray(engagees)) throw new Error(`prestations acceptées illisibles (${er.status})`);
+  return engagees.reduce((t, x) => t + nombreDeJours(x), 0);
+}
+
+// Faits ce mois-ci + engagés : ce que l'écran du prestataire affiche.
+async function joursDuQuotaUtilises(prestataireId, SUPABASE_URL, headers) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${prestataireId}&select=missions_completed_month`, { headers });
+  const l = await r.json().catch(() => null);
+  if (!r.ok || !Array.isArray(l)) throw new Error(`profil illisible (${r.status})`);
+  return (Number(l[0]?.missions_completed_month) || 0) + await joursEngages(prestataireId, SUPABASE_URL, headers);
+}
+
+// Les jours que compte la prestation à accepter. Sans identifiant (ou
+// illisible), une journée : la règle d'avant.
+async function joursAAccepter(missionId, SUPABASE_URL, headers) {
+  if (!missionId) return 1;
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${missionId}&select=date_debut,date_fin`, { headers });
+  const l = await r.json().catch(() => null);
+  if (!r.ok || !Array.isArray(l) || !l[0]) throw new Error(`prestation à accepter illisible (${r.status})`);
+  return nombreDeJours(l[0]);
+}
+
+export async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers, missionId = null) {
   try {
     const prRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${prestataireId}&select=missions_completed_month,trial_exhausted,plan_abonnement,subscription_end_date`, { headers });
     const prData = await prRes.json();
@@ -663,12 +690,28 @@ async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers) {
     const basePlanLimit = await limitePlanMensuelle(plan, prestataireId, SUPABASE_URL, headers);
     const limit = (trialExhausted && plan === "free") ? 0 : basePlanLimit;
     if (limit < 999) {
-      const slotRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/check_prestataire_slot`, {
-        method: "POST", headers,
-        body: JSON.stringify({ p_prestataire_id: prestataireId, p_limit: limit }),
-      });
-      const slots = slotRes.ok ? (await slotRes.json().catch(() => 0)) : 0;
-      if (slots <= 0) return { error: `Limite atteinte — vous avez atteint votre limite de ${limit} jour${limit > 1 ? "s" : ""} de prestation par mois pour votre plan ${plan}.`, limit_reached: true };
+      // EN JOURS, comme le dit le contrat (CGPS 6B.2) et comme la clôture compte
+      // (revue du 23/12/2026). La fonction de base `check_prestataire_slot`
+      // comptait des PRESTATIONS, et y incluait celle qu'on accepte :
+      //   • à un jour restant sur deux, une prestation d'un jour était refusée ;
+      //   • à deux jours restants, une série de dix jours passait.
+      // Les deux ont été constatés en recette. Engagé = jours des prestations
+      // déjà ACCEPTÉES (une proposition en attente n'engage pas encore) ; à
+      // accepter = jours de celle-ci. Lecture illisible : on refuse, comme
+      // avant (« Erreur vérification »).
+      const besoin = await joursAAccepter(missionId, SUPABASE_URL, headers);
+      const engages = await joursEngages(prestataireId, SUPABASE_URL, headers, missionId);
+      const faits = Number(prProfile?.missions_completed_month) || 0;
+      const reste = limit - faits - engages;
+      if (reste < besoin) {
+        const pluriel = (n) => (n > 1 ? "s" : "");
+        return {
+          error: reste <= 0
+            ? `Limite atteinte — vous avez atteint votre limite de ${limit} jour${pluriel(limit)} de prestation par mois pour votre plan ${plan}.`
+            : `Cette prestation compte ${besoin} jour${pluriel(besoin)} : il ne vous en reste que ${reste} sur votre limite de ${limit} par mois (plan ${plan}).`,
+          limit_reached: true,
+        };
+      }
     }
     return null;
   } catch (e) {
@@ -788,7 +831,7 @@ async function toujoursRefusee(missionId, supabaseUrl, headers) {
  *
  * N'était appelé qu'à la validation par le client (`complete`). La validation
  * AUTOMATIQUE (cron, 24 h sans réponse du client) ne comptait rien : la
- * prestation quittait les « en cours » que check_prestataire_slot additionne
+ * prestation quittait les « en cours » que le contrôle du quota additionne
  * au compteur, et la place se libérait — un compte gratuit dont les clients
  * ne valident pas eux-mêmes n'avait plus de limite (étude du 14/10/2026).
  */
@@ -1019,7 +1062,7 @@ async function handleEmailAction(req, res) {
   // Même quota que dans l'application : sans lui, le lien de l'e-mail permettait
   // d'accepter au-delà de la limite du plan.
   if (action === "accept") {
-    const quota = await quotaMensuelAtteint(prestaId, SUPABASE_URL, hdrs);
+    const quota = await quotaMensuelAtteint(prestaId, SUPABASE_URL, hdrs, missionId);
     if (quota) return res.status(403).send(emailActionHtml("Limite atteinte", esc(quota.error), "#F5A623", "⚠️"));
   }
 
@@ -1582,7 +1625,7 @@ export default async function handler(req, res) {
         if (tarifPaye > 0 && tarifSien > tarifPaye + 0.01) {
           return res.status(409).json({ error: `Cette prestation a été réglée à ${euros(tarifPaye)}/h, en dessous de votre tarif.` });
         }
-        const quota = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers);
+        const quota = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers, mission_id);
         if (quota) return res.status(403).json(quota);
         const conflit = await checkPrestaireConflict(caller.id, m, SUPABASE_URL, headers, mission_id);
         if (conflit) return res.status(409).json({ error: "Vous avez déjà une prestation sur ce créneau." });
@@ -2044,43 +2087,16 @@ export default async function handler(req, res) {
       // Utiliser le prestataire_id de la candidature, jamais celui du payload (évite l'assignation à un tiers)
       const verified_prestataire_id = candCheckData[0].prestataire_id;
 
-      // Vérifier la limite mensuelle du prestataire avant l'assignation
+      // Vérifier la limite mensuelle du prestataire avant l'assignation. Même
+      // règle que l'acceptation par le prestataire — une copie d'ici comptait
+      // des prestations et non des jours (23/12/2026).
       if (verified_prestataire_id && isUuid(verified_prestataire_id)) {
-        const limitOk = await (async () => {
-          try {
-            const prRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${verified_prestataire_id}&select=missions_completed_month,trial_exhausted,plan_abonnement,subscription_end_date`, { headers });
-            const prData = await prRes.json();
-            const prDataProfile = Array.isArray(prData) && prData[0];
-            // profiles.plan_abonnement prioritaire — écrit en premier par le webhook Stripe
-            // Le plan vient de `profiles`, jamais de user_metadata. À l'inscription,
-            // le prestataire choisit son abonnement d'un simple appui — Premium ou Elite —
-            // et cette valeur était écrite telle quelle dans user_metadata. Comme
-            // `profiles.plan_abonnement` restait vide tant qu'aucun paiement n'avait eu
-            // lieu, le repli sur user_metadata accordait le quota Elite (999 prestations)
-            // à qui ne l'avait jamais payé. Seul le webhook Stripe renseigne `profiles`.
-            let plan = prDataProfile?.plan_abonnement || "free";
-            // Date de fin lue dans `profiles`, comme le plan — voir api/_abonnement.js.
-            if (abonnementEchu(prDataProfile)) {
-              plan = "free";
-              await retrograderEnGratuit(verified_prestataire_id, SUPABASE_URL, headers, "quota");
-            }
-
-            const trialExhausted = Array.isArray(prData) && prData[0]?.trial_exhausted === true;
-            const basePlanLimit = await limitePlanMensuelle(plan, verified_prestataire_id, SUPABASE_URL, headers);
-            const limit = (trialExhausted && plan === "free") ? 0 : basePlanLimit;
-            if (limit < 999) {
-              // RPC atomique : FOR UPDATE sur la ligne profile pour éviter la race condition
-              const slotRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/check_prestataire_slot`, {
-                method: "POST", headers,
-                body: JSON.stringify({ p_prestataire_id: verified_prestataire_id, p_limit: limit }),
-              });
-              const slots = slotRes.ok ? (await slotRes.json().catch(() => 0)) : 0;
-              if (slots <= 0) return { error: `Limite atteinte — le prestataire a atteint sa limite de ${limit} jour${limit > 1 ? "s" : ""} de prestation par mois pour son plan ${plan}.`, limit_reached: true };
-            }
-            return null;
-          } catch { return { error: "Erreur vérification limite plan", limit_reached: false }; }
-        })();
-        if (limitOk) return res.status(403).json(limitOk);
+        const quota = await quotaMensuelAtteint(verified_prestataire_id, SUPABASE_URL, headers, mission_id);
+        if (quota) {
+          return res.status(403).json(quota.limit_reached
+            ? { error: "Ce prestataire n'a plus assez de jours de prestation disponibles ce mois-ci pour cette demande : choisissez une autre proposition.", limit_reached: true }
+            : quota);
+        }
       }
 
       // Vérifier si la mission a déjà un paiement Stripe — inclure status pour éviter double PaymentIntent
@@ -6543,7 +6559,7 @@ export default async function handler(req, res) {
 
       // Vérification quota (même logique que `accept`) — vérification atomique via RPC
       if (response === "accept") {
-        const quotaResult = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers);
+        const quotaResult = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers, mission_id);
         if (quotaResult) return res.status(403).json(quotaResult);
       }
 
@@ -8198,7 +8214,16 @@ export default async function handler(req, res) {
       // en accorde 2 hors offre de lancement. Un prestataire aurait donc lu « 2/10 »
       // en étant déjà bloqué. Le calcul du quota vit ici, l'affichage le suit.
       const limiteMensuelle = await limitePlanMensuelle(plan, caller.id, SUPABASE_URL, headers);
-      return res.status(200).json({ plan, trial_exhausted: trialExhausted, limite_mensuelle: limiteMensuelle });
+      // Les jours déjà comptés, par la règle de `quotaMensuelAtteint` : faits ce
+      // mois-ci, plus ceux des prestations acceptées. L'écran comptait des
+      // prestations (« 1/2 » pour une série de dix jours) — 23/12/2026.
+      let joursUtilises = null;
+      try {
+        joursUtilises = await joursDuQuotaUtilises(caller.id, SUPABASE_URL, headers);
+      } catch (e) {
+        console.error("[refresh_plan] jours utilisés illisibles :", e.message);
+      }
+      return res.status(200).json({ plan, trial_exhausted: trialExhausted, limite_mensuelle: limiteMensuelle, jours_utilises: joursUtilises });
     }
 
     // ── Annuler l'abonnement Stripe (fin de période) ─────────────────────────

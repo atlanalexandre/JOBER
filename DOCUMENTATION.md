@@ -1233,12 +1233,19 @@ supprimé (`ON DELETE SET NULL` depuis le 14/10/2026 ; la ligne était effacée)
 entrait dans le portefeuille sans laisser aucune trace — un solde ne pouvait être ni
 justifié, ni rapproché des encaissements Stripe.
 
-Cinq procédures stockées sont appelées depuis le code, et n'existent donc que dans la base :
+Quatre procédures stockées sont appelées depuis le code, et n'existent donc que dans la base.
+`check_prestataire_slot` existe encore en base mais **n'est plus appelée** depuis le 23/12/2026 :
+elle comptait des **prestations** (`assigned` ou `pending_acceptance`, y compris celle qu'on
+accepte), alors que le quota se compte en **jours** (CGPS 6B.2). Constaté en recette : à un jour
+restant sur deux, une prestation d'un jour était refusée ; à deux jours restants, une série de dix
+jours passait. Le quota se calcule désormais dans `quotaMensuelAtteint()` (`api/missions.js`) :
+`limite − missions_completed_month − jours des prestations déjà acceptées ≥ jours de la prestation
+à accepter`. Les trois chemins d'acceptation (prestataire, lien de l'e-mail, reprise d'une demande)
+et l'acceptation d'une proposition par le client l'utilisent ; `refresh_plan` renvoie
+`jours_utilises`, que le compteur de l'écran affiche (`src/tests/api/quota-en-jours.test.js`,
+`e2e/111`). La supprimer de la base reste à décider (règle 2.4).
 
-- `check_prestataire_slot` — places restantes dans le **quota mensuel** du prestataire :
-  `p_limit − (missions_completed_month + prestations assigned ou pending_acceptance)`, sous
-  verrou de la ligne du profil. (Ce fichier la décrivait à tort comme un contrôle de créneau.)
-  `missions_completed_month` est incrémenté par `compterAuQuota()` (`api/missions.js`) à la
+- Le compteur `missions_completed_month` est incrémenté par `compterAuQuota()` (`api/missions.js`) à la
   validation par le client **et**, depuis le 14/10/2026, à la validation automatique — qui ne
   comptait rien : la place se libérait. Depuis le 15/10/2026 (`e2e/96`,
   `src/tests/api/quota-clotures.test.js`), par toutes les clôtures qui paient le prestataire :
