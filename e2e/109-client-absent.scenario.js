@@ -13,17 +13,25 @@ import { prestataireOperationnel, client, reservationPayee, api, paiementStripe 
 test.describe.configure({ timeout: 180_000 });
 
 // Une prestation de 4 h commencée il y a deux heures, prestataire arrivé.
-async function arriveeSansDemarrage({ retardArrivee = null } = {}) {
+async function arriveeSansDemarrage({ retardArrivee = null, localisation = "sur_place" } = {}) {
   const p = await prestataireOperationnel();
   const c = await client();
   const m = await reservationPayee({ prestataire: p, client: c, debutMs: Date.now() - 2 * 3600e3, heures: 4 });
   const ok = await api("/api/missions", { action: "respond_mission", mission_id: m.id, response: "accept" }, p.jeton);
   expect(ok.statut, ok.texte.slice(0, 200)).toBe(200);
-  await sql(`update missions set arrived_at = now() - interval '2 hours'${retardArrivee !== null ? `, arrival_delay_minutes = ${retardArrivee}` : ""} where id = '${m.id}'`);
+  await sql(`update missions set arrived_at = now() - interval '2 hours', arrivee_localisation = ${localisation ? `'${localisation}'` : "null"}${retardArrivee !== null ? `, arrival_delay_minutes = ${retardArrivee}` : ""} where id = '${m.id}'`);
   return { p, c, m };
 }
 
-test("prestataire arrivé à l'heure, client absent : ni annulation ni « personne n'est venu » ne remboursent d'office", async () => {
+test("pointage depuis ailleurs (téléphone loin de l'adresse) : la parole du prestataire ne suffit pas, le client est remboursé", async () => {
+  const { c, m } = await arriveeSansDemarrage({ localisation: "eloignee" });
+  const annul = await api("/api/missions", { action: "cancel_client", mission_id: m.id, motif: "absence_prestataire" }, c.jeton);
+  expect(annul.statut, annul.texte.slice(0, 200)).toBe(200);
+  const pi = await paiementStripe(m.paymentIntent);
+  expect(pi.rembourse, "retard passé, arrivée non prouvée : tout est rendu").toBe(pi.preleve);
+});
+
+test("prestataire arrivé à l'heure, position sur place, client absent : ni annulation ni « personne n'est venu » ne remboursent d'office", async () => {
   const { c, m } = await arriveeSansDemarrage();
 
   const annul = await api("/api/missions", { action: "cancel_client", mission_id: m.id }, c.jeton);

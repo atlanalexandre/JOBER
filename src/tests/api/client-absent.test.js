@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { arriveeSignaleeATemps, seuilRetardMin } from "../../../api/_annulation.js";
 
-const base = { status: "assigned", arrived_at: "2026-12-23T08:00:00Z", started_at: null, hours: 4 };
+const base = { status: "assigned", arrived_at: "2026-12-23T08:00:00Z", started_at: null, hours: 4, arrivee_localisation: "sur_place" };
 
 describe("arrivée signalée à temps", () => {
   it("seuil : 25 % de la durée, entre 20 et 60 minutes", () => {
@@ -19,6 +19,13 @@ describe("arrivée signalée à temps", () => {
   it("arrivé à l'heure, pas démarré : l'annulation n'est plus libre", () => {
     expect(arriveeSignaleeATemps(base)).toBe(true);
     expect(arriveeSignaleeATemps({ ...base, arrival_delay_minutes: 15 })).toBe(true);
+  });
+  it("arrivée NON prouvée : la parole du prestataire ne suffit pas", () => {
+    for (const loc of ["eloignee", "position_absente", "adresse_introuvable", null]) {
+      expect(arriveeSignaleeATemps({ ...base, arrivee_localisation: loc }), String(loc)).toBe(false);
+    }
+    // … sauf si le client a lui-même confirmé l'identité à l'arrivée.
+    expect(arriveeSignaleeATemps({ ...base, arrivee_localisation: "eloignee", identite_statut: "confirmee" })).toBe(true);
   });
   it("arrivé au-delà du seuil : défaillance du prestataire, le client garde son droit", () => {
     expect(arriveeSignaleeATemps({ ...base, arrival_delay_minutes: 60 })).toBe(false);
@@ -40,6 +47,7 @@ describe("branchements", () => {
     const debut = missions.indexOf('if (action === "cancel_client")');
     const bloc = missions.slice(debut, missions.indexOf('if (action ===', debut + 30));
     expect(bloc).toContain("arrival_delay_minutes");
+    expect(bloc).toContain("arrivee_localisation,identite_statut");
     const refus = bloc.indexOf("arriveeSignaleeATemps(mission)");
     expect(refus).toBeGreaterThan(0);
     expect(refus).toBeLessThan(bloc.indexOf("/v1/refunds") > 0 ? bloc.indexOf("/v1/refunds") : Infinity);
@@ -51,9 +59,11 @@ describe("branchements", () => {
   it("l'écran du client bascule vers le signalement", () => {
     expect(client.match(/data\.code === "arrivee_signalee"/g)).toHaveLength(2);
     expect(client).toContain("Non, elle n'a pas eu lieu");
+    expect(client.match(/arriveeSignaleeATemps\(selected\)/g)).toHaveLength(3);
   });
   it("les messages automatiques ne disent plus « arrivée non signalée » à qui l'a signalée", () => {
-    expect(cron).toContain("started_at,arrived_at`");
+    expect(cron).toContain("started_at,arrived_at,arrival_delay_minutes,arrivee_localisation,identite_statut`");
+    expect(cron).toContain('arriveeSignaleeATemps({ ...m, status: "assigned" })');
     expect(cron).toContain("Prestation non démarrée ⚠️");
     expect(cron).toContain("Votre prestataire a signalé son arrivée sur place");
   });

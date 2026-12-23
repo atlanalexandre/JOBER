@@ -32,6 +32,7 @@ import { rafraichirStatutCompte } from "./_connect.js";
 import { appliquerGarantie, estDebutDeMois, noterReleves } from "./_garantie.js";
 import { recompenserInvitations } from "./_invitation.js";
 import { relancerReferences } from "./_references.js";
+import { arriveeSignaleeATemps } from "./_annulation.js";
 
 /**
  * Un refus de virement qui passera de lui-même : solde disponible
@@ -2727,7 +2728,7 @@ ${(() => {
       let endNotifSent = 0;
       try {
         const enRes = await fetch(
-          `${SUPABASE_URL}/rest/v1/missions?status=eq.assigned&end_notif_sent=not.is.true&select=id,client_id,prestataire_id,metier,sector,date,date_debut,date_fin,heure_debut,hours,ville,started_at,arrived_at`,
+          `${SUPABASE_URL}/rest/v1/missions?status=eq.assigned&end_notif_sent=not.is.true&select=id,client_id,prestataire_id,metier,sector,date,date_debut,date_fin,heure_debut,hours,ville,started_at,arrived_at,arrival_delay_minutes,arrivee_localisation,identite_statut`,
           { headers }
         );
         const enMissions = await enRes.json().catch(() => []);
@@ -2846,7 +2847,10 @@ ${(() => {
                   await notifier({
                     user_id: m.client_id, type: "mission", ref_id: m.id,
                     title: titreQuestion,
-                    body: arrive
+                    // Arrivée PROUVÉE seulement (position sur place ou identité
+                    // confirmée) : sinon, « personne n'est venu » rembourse
+                    // toujours, et le message le dit.
+                    body: arriveeSignaleeATemps({ ...m, status: "assigned" })
                       ? `Votre prestataire a signalé son arrivée sur place pour « ${mLabel2} », mais la prestation n'a pas démarré. `
                         + "Si elle n'a pas eu lieu, signalez-le depuis l'application : notre équipe examine la situation. Sans réponse de votre part sous 24 h, elle sera considérée comme réalisée."
                       : `Votre prestataire n'a pas signalé son arrivée pour « ${mLabel2} ». Dites-nous si la prestation a bien eu lieu : `

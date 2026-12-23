@@ -55,6 +55,9 @@ export function seuilRetardMin(heures) {
  * le retard se mesurait à l'horloge sans regarder l'arrivée — et le
  * prestataire, venu pour rien, ne touchait rien.
  *
+ * L'arrivée doit être prouvée (position sur place, ou identité confirmée par
+ * le client) : un simple pointage ne suffit pas.
+ *
  * Parole contre parole : c'est l'équipe qui tranche, par un litige, comme
  * quand le prestataire a confirmé la fin (décision du 30/09/2026). Une
  * arrivée signalée APRÈS le seuil reste une défaillance du prestataire : le
@@ -62,6 +65,13 @@ export function seuilRetardMin(heures) {
  */
 export function arriveeSignaleeATemps(m) {
   if (!m || m.status !== "assigned" || !m.arrived_at || m.started_at) return false;
+  // La parole du prestataire ne suffit pas (demande du propriétaire du projet,
+  // 23/12/2026) : un clic sur « Je suis arrivé » depuis chez lui ne doit pas
+  // priver le client de son remboursement. L'arrivée ne compte que PROUVÉE :
+  // téléphone constaté sur place au pointage, ou identité confirmée par le
+  // client lui-même (« C'est bien elle »). Sinon, la règle d'avant s'applique.
+  const prouvee = m.arrivee_localisation === "sur_place" || m.identite_statut === "confirmee";
+  if (!prouvee) return false;
   const retard = Number(m.arrival_delay_minutes);
   return !(Number.isFinite(retard) && retard >= seuilRetardMin(m.hours));
 }

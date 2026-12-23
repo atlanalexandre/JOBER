@@ -25,6 +25,7 @@ import { joursCouverts, premiereIndisponibilite } from "../../api/_creneaux.js";
 import { lireJsonAvecReprise } from "../lib/lecture.js";
 import { prestationsDuMois } from "../lib/planning.js";
 import { adresseAProposer, adresseComplete } from "../lib/adresse-facturation.js";
+import { arriveeSignaleeATemps } from "../../api/_annulation.js";
 import { StripePaymentScreen } from "./payment.jsx";
 
 // Un prestataire exerce-t-il dans ce secteur, ce métier ?
@@ -7158,7 +7159,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
     }
     // Arrivée signalée sans démarrage : le serveur ne rembourse plus d'office
     // (arrivee_signalee, 23/12/2026) — c'est un litige, que l'équipe tranche.
-    if (selected.arrived_at) {
+    if (arriveeSignaleeATemps(selected)) {
       setDisputeMsg("La prestation n'a pas eu lieu, bien que le prestataire ait signalé son arrivée.");
       setShowDisputeModal(selected.id);
       return;
@@ -8016,7 +8017,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                     <>
                       <div style={{ fontWeight:700, color:C.text, fontSize:14, marginBottom:4 }}>La prestation a-t-elle eu lieu ?</div>
                       <div style={{ color:C.textSub, fontSize:13, lineHeight:1.5, marginBottom:12 }}>
-                        {selected.arrived_at
+                        {arriveeSignaleeATemps(selected)
                           ? "Votre prestataire a signalé son arrivée sur place, mais la prestation n'a pas démarré. Si elle n'a pas eu lieu, signalez-le : notre équipe examine la situation, et le paiement reste bloqué d'ici là."
                           : "Votre prestataire n'a pas signalé son arrivée. Si personne n'est venu, vous êtes intégralement remboursé, frais de service compris."} Sans réponse de votre part, la prestation sera considérée comme réalisée 24 h après l'heure de fin prévue.
                       </div>
@@ -8024,7 +8025,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                         {completing ? "Validation…" : "Oui, elle a eu lieu"}
                       </button>
                       <button onClick={signalerAbsence} disabled={completing || absenceEnCours} style={{ width:"100%", marginTop:8, padding:"11px", borderRadius:10, border:"1px solid rgba(242,94,94,0.3)", background:"rgba(242,94,94,0.08)", color:"#F25E5E", fontWeight:600, fontSize:13, cursor:"pointer", fontFamily:"inherit" }}>
-                        {absenceEnCours ? "Envoi…" : selected.arrived_at ? "Non, elle n'a pas eu lieu" : "Non, personne n'est venu"}
+                        {absenceEnCours ? "Envoi…" : arriveeSignaleeATemps(selected) ? "Non, elle n'a pas eu lieu" : "Non, personne n'est venu"}
                       </button>
                     </>
                   );
