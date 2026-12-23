@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { rembourserDepuisLeBO, versementAAnnuler } from "./_remboursement_bo.js";
 import { restituerCashback } from "./_cashback.js";
+import { avoirApresRemboursement } from "./_avoirs.js";
 
 function verifyBoToken(token, secret) {
   if (!token) return false;
@@ -109,6 +110,12 @@ export default async function handler(req, res) {
       }
     }
 
+    // Facture déjà émise : l'avoir l'annule (revue du 23/12/2026).
+    await avoirApresRemboursement(missionId, {
+      supabaseUrl: SUPABASE_URL,
+      headers: { "apikey": SERVICE_ROLE_KEY, "Authorization": `Bearer ${SERVICE_ROLE_KEY}`, "Accept": "application/json" },
+      contexte: "stripe-refund/avoir", motif: "Remboursement de la prestation par la plateforme",
+    });
     return res.status(200).json({ ok: true, refundId: rb.refundId, transferReversed: rb.virementRepris || undefined });
   } catch (e) {
     console.error("stripe-refund error:", e);

@@ -1534,6 +1534,7 @@ Les 78 fichiers de `/api` — 21 points d'entrée et 57 modules partagés préfi
 | `_auth.js`, `_email.js` | Fonctions partagées — `verifyUser`, envoi d'emails, hachage. `sendEmail()` rend `true` (accepté), `false` (refus durable de Resend, sans second essai), `null` (clé absente, rien n'est tenté) ou rien (`undefined` : deux pannes — une limite de débit 429 compte pour une panne). Les trois dernières issues sont fausses pour qui teste `if (envoye)` (29/10/2026) |
 | `stripe-intent.js` | PaymentIntent, SetupIntent, portail de facturation, suppression de carte. **L'identifiant client Stripe se lit dans `profiles.stripe_customer_id`, jamais dans le corps de la requête** — helper `clientStripeDuCompte()`, qui le crée et le persiste s'il manque. Depuis le 18/12/2026, il le **cherche d'abord chez Stripe** par `metadata['supabase_id']` : un client créé dont l'identifiant n'avait pas pu être enregistré était recréé au-delà des 24 h de la clé d'idempotence, et la carte mémorisée sur le premier devenait inutilisable. Le portail d'abonnement revient toujours sur `appUrl()`, jamais sur l'en-tête Origin ou Referer choisi par l'appelant. Le PaymentIntent porte toujours ce `customer` : sans lui, Stripe refuse toute confirmation avec une carte enregistrée Tout identifiant de carte reçu du navigateur passe par le contrôle de format `^pm_[A-Za-z0-9]+$` avant d'entrer dans une adresse Stripe appelée avec la clé secrète — le paiement d'heures supplémentaires y échappait jusqu'au 11/11/2026 |
 | `_dependance.js` | Détection de la dépendance économique et de l'intégration durable (CGPS art. 10D) — `couplesADependance()`. Seuils réglables par `platform_settings.seuils_dependance`. Exposé au backoffice par l'action `signaux_dependance` |
+| `_avoirs.js` | **Avoirs** sur une facture déjà émise quand la prestation est remboursée — `assurerAvoir()` (rappelable sans risque), `avoirApresRemboursement()`. Série `AV-…` par prestataire, archivée dans `factures_archives`. Voir « Avoirs » plus bas |
 | `_cashback.js` | Le cashback en réduction du paiement — `reductionCashback()`, `debiterCashback()`, `restituerCashback()`, `plafonnerRemboursement()`. Importé aussi par `payment.jsx` : le tunnel AFFICHE la réduction avec la même fonction que celle qui la calcule côté serveur |
 | `_paiement.js` | Vérification d'un paiement de réservation — `verifierPaiementReservation()`, `controlerPaiement()`, `delaiReponseMinutes()`. Appelé par `assign_after_payment` et `affecter_tiers` **avant toute autre opération** : le paiement est relu chez Stripe (abouti, en euros, non remboursé, `metadata[mission]` et `metadata[client]` égaux à la prestation et à l'appelant, montant de la prestation). Refuse tout identifiant `wallet_…`. Calcule aussi le délai de réponse du prestataire. Voir §6 « Réserver : ce qui est vérifié, et quand » ; `paiementsAboutisDe()` (13/11/2026) : les paiements de réservation aboutis d'une prestation, lus chez Stripe — la clôture des demandes dépassées les rembourse au lieu de les ignorer |
 | `_recurrence.js` | Séries hebdomadaires — `programmerOccurrenceSuivante()` crée, débite et propose la semaine suivante ; `dateSuivante()`, `montantOccurrence()`. Appelé par `complete` et la validation automatique. Voir §6 « Réserver chaque semaine » |
@@ -1789,6 +1790,27 @@ L'état est désormais figé **à l'émission**, c'est-à-dire à l'attribution 
 où la facture existe juridiquement. Les affichages suivants relisent cet instantané. Deux
 déclencheurs interdisent en base toute modification et toute suppression : une erreur se
 corrige par un avoir, pas par une réécriture.
+
+**Avoirs** (`api/_avoirs.js`, revue du 23/12/2026). Rien n'émettait l'avoir annoncé : un client
+remboursé après avoir téléchargé sa facture la gardait valable pour le montant entier. Désormais :
+
+- un avoir est dû quand une prestation **numérotée** est remboursée — `closed` ou `cancelled`
+  (rien versé au prestataire), ou `completed` après un litige dénoué (`resolution_executee_cause`,
+  versement réduit au reliquat). Son montant HT = facturé − ce que le prestataire touche − avoirs
+  déjà émis ; une prestation ordinaire n'en reçoit jamais (un écart de moins de 5 centimes relu sur
+  la prestation est un arrondi) ;
+- il est émis **au remboursement** (`executerResolution`, `manual_refund`, `cancel_mission`,
+  `stripe-refund`) et, à défaut, **au prochain affichage** de la facture (`assurerAvoir`, rappelable
+  sans risque : il relit les avoirs existants) ;
+- série propre par prestataire, continue : `AV-{12 premiers caractères de son id}-000001`, au nom du
+  prestataire par son mandataire de facturation, avec le numéro et la date de la facture corrigée ;
+- archivé dans **`factures_archives`** (aucune table nouvelle), `numero` commençant par `AV-`,
+  montants **négatifs**, `contenu.type = "avoir"`, `contenu.facture`, `contenu.motif`, `contenu.total` ;
+- affiché sous la facture qu'il corrige, sur sa propre page à l'impression, donc aussi dans l'export
+  du mois. `e2e/108`.
+
+Les frais de service d'ALANE n'y figurent pas : ils ne sont pas sur la facture du prestataire, et leur
+propre facture attend l'immatriculation (IMMATRICULATION.md).
 
 Conservation **dix ans** (art. L123-22 du Code de commerce). Le droit à l'effacement ne s'y
 oppose pas : le RGPD art. 17.3.b réserve les traitements nécessaires à une obligation légale.
