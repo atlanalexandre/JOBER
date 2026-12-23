@@ -104,18 +104,18 @@ export function refusAbsence(m, { role, jour, aujourdHui, joursDeLaSerie, mainte
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(jour || ""))) return "Journée invalide.";
   if (m?.status !== "assigned") return "Cette prestation n'est pas en cours.";
   if (!Array.isArray(joursDeLaSerie) || joursDeLaSerie.length < 2) {
-    return "Une absence se déclare sur une prestation de plusieurs jours. Pour une seule journée, utilisez l'annulation.";
+    return "Une journée non assurée se signale sur une prestation de plusieurs jours. Pour une seule journée, utilisez l'annulation.";
   }
   if (!m?.started_at) {
     return "La série n'a pas encore commencé : proposez un remplaçant ou annulez la prestation.";
   }
   if (!joursDeLaSerie.includes(jour)) return "Cette journée ne fait pas partie de la prestation.";
-  if (jour === joursDeLaSerie[0]) return "Le premier jour a déjà commencé : il ne peut plus être déclaré absent.";
+  if (jour === joursDeLaSerie[0]) return "Le premier jour a déjà commencé : il ne peut plus être signalé comme non assuré.";
   if (jour < aujourdHui) return "Cette journée est passée : pour la contester, écrivez à direction@alane.fr.";
-  if (estAbsent(m, jour)) return "Cette journée est déjà déclarée absente.";
-  if (dejaEcourtee) return "Cette journée a déjà été écourtée : elle ne peut plus être déclarée absente.";
+  if (estAbsent(m, jour)) return "Cette journée est déjà signalée comme non assurée.";
+  if (dejaEcourtee) return "Cette journée a déjà été écourtée : elle ne peut plus être signalée comme non assurée.";
   if (role === "client") {
-    if (jour !== aujourdHui) return "Vous ne pouvez signaler que l'absence du jour.";
+    if (jour !== aujourdHui) return "Vous ne pouvez signaler que la journée en cours.";
     const seuil = seuilAbsenceMin(m.hours);
     if (debutDuJourMs === null || maintenant < debutDuJourMs + seuil * 60000) {
       return `Vous pourrez signaler l'absence ${seuil} minutes après l'heure de début prévue.`;

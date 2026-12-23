@@ -7516,8 +7516,8 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                   body: JSON.stringify({ action: "declarer_absence", mission_id: selected.id, jour: aujourdHui }),
                 });
                 const j = await r.json().catch(() => ({}));
-                if (!r.ok) { showToast(j.error || "L'absence n'a pas pu être signalée.", "error"); return; }
-                showToast(`Absence enregistrée : ${formatMontant(j.rembourse)} vous seront remboursés.`, "success");
+                if (!r.ok) { showToast(j.error || "La journée n'a pas pu être signalée.", "error"); return; }
+                showToast(`Journée signalée : ${formatMontant(j.rembourse)} vous seront remboursés.`, "success");
                 setSelected(s => s ? { ...s, jours_absents: [...(Array.isArray(s.jours_absents) ? s.jours_absents : []), { jour: aujourdHui, par: "client" }] } : s);
               } catch (e) {
                 console.error("[absence] signalement impossible :", e?.message);

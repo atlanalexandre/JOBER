@@ -9,7 +9,7 @@ describe("absence d'une journée : les écrans", () => {
     const src = lire("../components/presta-screens.jsx");
     expect(src).toMatch(/action: "declarer_absence", mission_id: mission\.id, jour: choisi/);
     expect(src).toMatch(/startedAtMap\[m\.id\] && joursCouverts\(m\)\.length > 1/);
-    expect(src).toMatch(/📅 Déclarer une absence/);
+    expect(src).toMatch(/📅 Signaler une journée non assurée/);
   });
   it("le client : le signalement du jour, passé le délai, et les journées remboursées", () => {
     const src = lire("../components/client-screens.jsx");
