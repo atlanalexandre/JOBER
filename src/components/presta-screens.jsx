@@ -10,6 +10,7 @@ import { titresNonCouverts, metiersDeclares, casierExige, casierValide } from ".
 import { Btn, Badge, Input, StepHeader, Select, IbanInput, LaunchBadge, fetchOffreLancement, AddressAutocomplete, formatPhone, showToast, showConfirm, BlocPropositionResolution, ouvrirFacture, BoutonFacturesDuMois, checkIban } from "./ui.jsx";
 import { fenetrePointage, fenetrePartagePosition, finPrestationMs, dateDuJourFr } from "../../api/_temps.js";
 import { joursCouverts } from "../../api/_creneaux.js";
+import { libellePeriode } from "../lib/periode.js";
 import { joursAbsents } from "../../api/_absences.js";
 import { prixHeuresSupp, joursFactures, tarifSuppFixe } from "../../api/_heures_supp.js";
 import { nombreDeJours } from "../../api/_montant.js";
@@ -3064,7 +3065,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                   <div style={{ width:44, height:44, borderRadius:12, background:`${sector?.color||C.violet}22`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, flexShrink:0 }}>{sector?.icon||"📋"}</div>
                   <div style={{ flex:1 }}>
                     <div style={{ fontWeight:700, color:C.text, fontSize:14 }}>{m.titre || m.metier || sector?.label || "Prestation"}</div>
-                    <div style={{ color:C.textSub, fontSize:12 }}>📅 {m.date}{m.heure_debut ? ` · ${m.heure_debut}${computeEndTime(m.heure_debut,m.hours) ? ` – ${computeEndTime(m.heure_debut,m.hours)}` : ""}` : ` · ${m.hours}h`}</div>
+                    <div style={{ color:C.textSub, fontSize:12 }}>📅 {libellePeriode(m)}{m.heure_debut ? ` · ${m.heure_debut}${computeEndTime(m.heure_debut,m.hours) ? ` – ${computeEndTime(m.heure_debut,m.hours)}` : ""}` : ` · ${m.hours}h`}</div>
                     {m.heure_debut && <div style={{ color:C.textSub, fontSize:12 }}>⏱ {m.hours}h de travail</div>}
                     {m.tarif_horaire > 0 && <div style={{ color:C.success, fontSize:12, fontWeight:700 }}>💶 {Number(m.tarif_horaire).toFixed(2).replace(".",",")} € HT/h</div>}
                   </div>
@@ -3361,7 +3362,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                   <div style={{ flex:1 }}>
                     <div style={{ fontWeight:700, color:C.text, fontSize:14 }}>{m.titre || m.metier || sector?.label || "Prestation"}</div>
                     {(() => { const {displayStart,displayEnd} = computeMissionTimes(m); return (
-                      <div style={{ color:C.textSub, fontSize:12 }}>📅 {m.date}{displayStart ? ` · ${displayStart}${displayEnd ? ` – ${displayEnd}` : ""}` : ` · ${m.hours}h`}</div>
+                      <div style={{ color:C.textSub, fontSize:12 }}>📅 {libellePeriode(m)}{displayStart ? ` · ${displayStart}${displayEnd ? ` – ${displayEnd}` : ""}` : ` · ${m.hours}h`}</div>
                     ); })()}
                     {m.heure_debut && <div style={{ color:C.textSub, fontSize:12 }}>⏱ {m.hours}h de travail</div>}
                     {m.ville && <div style={{ color:C.textSub, fontSize:12 }}>📍 {m.ville}{m.adresse ? `, ${m.adresse}` : ""}</div>}
@@ -5015,7 +5016,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
                   <div style={{ width:40, height:40, borderRadius:11, background:`${secteurLitige?.color||C.violet}22`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, flexShrink:0 }}>{secteurLitige?.icon||"📋"}</div>
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ fontWeight:700, color:C.text, fontSize:13 }}>{m.titre||m.metier||secteurLitige?.label||"Prestation"}</div>
-                    <div style={{ color:C.textSub, fontSize:11 }}>📅 {m.date}{m.heure_debut?` · ${m.heure_debut}`:""}{m.hours ? ` · ${m.hours}h` : ""}</div>
+                    <div style={{ color:C.textSub, fontSize:11 }}>📅 {libellePeriode(m)}{m.heure_debut?` · ${m.heure_debut}`:""}{m.hours ? ` · ${m.hours}h` : ""}</div>
                   </div>
                   <span style={{ background:"rgba(242,166,94,0.2)", border:"1px solid rgba(242,166,94,0.45)", borderRadius:20, padding:"3px 9px", color:"#F2A65E", fontSize:10, fontWeight:800, flexShrink:0 }}>Litige en cours</span>
                 </div>
@@ -5137,7 +5138,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
                     <div style={{ width:40, height:40, borderRadius:11, background:`${sector?.color||C.violet}22`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, flexShrink:0 }}>{sector?.icon||"📋"}</div>
                     <div style={{ flex:1 }}>
                       <div style={{ fontWeight:700, color:C.text, fontSize:13 }}>{m.titre||m.metier||sector?.label||"Prestation"}</div>
-                      <div style={{ color:C.textSub, fontSize:11 }}>📅 {m.date}{m.heure_debut?` · ${m.heure_debut}`:""}
+                      <div style={{ color:C.textSub, fontSize:11 }}>📅 {libellePeriode(m)}{m.heure_debut?` · ${m.heure_debut}`:""}
                         {m.hours ? ` · ${m.hours}h` : ""}
                       </div>
                     </div>
@@ -5425,7 +5426,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
                       <div style={{ width:40, height:40, borderRadius:11, background:`${sector?.color||C.violet}22`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, flexShrink:0 }}>{sector?.icon||"📋"}</div>
                       <div style={{ flex:1 }}>
                         <div style={{ fontWeight:700, color:C.text, fontSize:13 }}>{m.titre||m.metier||sector?.label||"Prestation"}</div>
-                        <div style={{ color:C.textSub, fontSize:11 }}>📅 {m.date}{m.hours?` · ${m.hours}h`:""}</div>
+                        <div style={{ color:C.textSub, fontSize:11 }}>📅 {libellePeriode(m)}{m.hours?` · ${m.hours}h`:""}</div>
                       </div>
                       <div style={{ textAlign:"right", flexShrink:0 }}>
                         <div style={{ color:C.success, fontWeight:800, fontSize:14 }}>{amt>0?amt.toFixed(2).replace(".",",")+" €":"—"}</div>

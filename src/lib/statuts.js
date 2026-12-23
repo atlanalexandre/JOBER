@@ -27,8 +27,17 @@
 // venir — alors que c'est le seul moment où une action lui est demandée, et que
 // de cette action dépend le versement du prestataire. D'où « À valider ».
 
+import { finPrestationMs } from "../../api/_temps.js";
+
 /** Fin d'une prestation, en millisecondes. `null` si l'horaire est illisible. */
 function finMs(m) {
+  // Série : elle finit le DERNIER jour. Comptée depuis le démarrage, sa fin
+  // était celle du premier jour, et la liste du client affichait « À valider »
+  // dès le deuxième jour d'une série de six (revue du 23/12/2026 — même défaut
+  // que la carte du prestataire, corrigé le même jour).
+  const deb = String(m?.date_debut || m?.date || "").slice(0, 10);
+  const fin = String(m?.date_fin || "").slice(0, 10);
+  if (deb && fin && fin > deb) return finPrestationMs({ ...m, started_at: null, actual_hours: null });
   const heures = Math.max(1, Number(m?.actual_hours ?? m?.hours) || 1);
   if (m?.started_at) {
     const t = new Date(m.started_at).getTime();

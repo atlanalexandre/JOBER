@@ -4975,6 +4975,14 @@ du dernier jour, `finPrestationMs`). Sur une série, la carte prend désormais c
 minuteur du premier jour cède la place à « Série en cours — jour N sur M »
 (`src/tests/serie-fin-carte.test.js`).
 
+**Les cartes affichent toute la période** (23/12/2026). Une série de six jours n'affichait que son
+premier jour (« 📅 2026-12-22 »), chez le prestataire comme chez le client. `libellePeriode()`
+(`src/lib/periode.js`) écrit « du 22 déc. au 27 déc. » dès que `date_fin` dépasse `date_debut` ;
+une prestation d'un jour garde l'affichage de son écran (`src/tests/periode.test.js`).
+Côté client, le badge de la liste (`libelleStatut`, `src/lib/statuts.js`) comptait lui aussi la fin
+depuis le démarrage : « À valider » dès le deuxième jour d'une série. Il prend désormais la fin du
+dernier jour (`finPrestationMs`).
+
 ### « Clôturer » une demande ouverte : jamais si elle est payée
 
 **Corrigé le 01/10/2026** (audit « prestations », `e2e/45`). Une prestation affectée par la
