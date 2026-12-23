@@ -364,11 +364,15 @@ export function SettingsScreen({ role, onNavigate, onBack, onLogout }) {
       if(!user) return;
       setUserEmail(user.email||"");
       const m = user.user_metadata || {};
+      // L'adresse, sans condition de rôle : à un rechargement direct de /settings, le rôle
+      // n'est pas encore connu, et ces champs restaient vides — le prochain enregistrement
+      // effaçait alors la rue (23/12/2026). Ils ne s'affichent et ne s'enregistrent que
+      // dans le bloc client.
+      setCpAdresse(m.adresse||"");
+      setCpCodePostal(m.code_postal||"");
+      setCpVille(m.ville||"");
       if(role === "client") {
         setClientMeta(m);
-        setCpAdresse(m.adresse||"");
-        setCpCodePostal(m.code_postal||"");
-        setCpVille(m.ville||"");
         setCpVolume(m.volume_horaire||"");
         setCpFrequence(m.frequence_besoins||"");
         setCpIban(m.rib||"");
