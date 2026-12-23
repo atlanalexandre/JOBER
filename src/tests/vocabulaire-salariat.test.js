@@ -21,6 +21,6 @@ describe("pas de vocabulaire du salariat", () => {
     expect(textes).not.toMatch(/Pointage manquant|oublié de pointer|fenêtre de pointage est expirée/);
     expect(textes).not.toMatch(/💼 Poste/);
     expect(textes).not.toMatch(/DÉTAILS DE LA MISSION|Mission ALANE|"Mission"\)|pour votre mission|Mission introuvable/);
-    expect(textes).not.toMatch(/label:"Candidats"|candidature\$\{candidatures/);
+    expect(textes).not.toMatch(/label:"Candidats"|candidature\$\{candidatures|candidature\{accepted/);
   });
 });

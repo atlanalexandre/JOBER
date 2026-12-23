@@ -101,7 +101,7 @@ test("par l'écran : le client diffuse, le prestataire se propose, le client le 
   expect(r2.statut, r2.texte.slice(0, 200)).toBe(200);
 
   // 3. Le client voit les propositions, choisit, et la réservation reprend sa demande.
-  await expect(pageC.getByText(/candidatures? reçues?/)).toBeVisible({ timeout: 30_000 });
+  await expect(pageC.getByText(/propositions? reçues?/).first()).toBeVisible({ timeout: 30_000 });
   await pageC.screenshot({ path: "e2e-resultats/captures/18-propositions.png", fullPage: true });
   await pageC.getByRole("button", { name: /Choisir/ }).first().click();
   await expect(pageC.locator('input[type="date"]')).toHaveValue(jour);

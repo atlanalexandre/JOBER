@@ -10159,7 +10159,7 @@ export function MissionBroadcastScreen({ prestation, onChoose, onCancel: quitter
         {accepted.length > 0 && (
           <>
             <div style={{ fontWeight:800, color:C.text, fontSize:14, marginBottom:12 }}>
-              ✅ {accepted.length} candidature{accepted.length>1?"s":""} reçue{accepted.length>1?"s":""}
+              ✅ {accepted.length} proposition{accepted.length>1?"s":""} reçue{accepted.length>1?"s":""}
               {waiting===0 && <span style={{ fontWeight:500, color:C.textSub, fontSize:12 }}> — choisissez maintenant</span>}
             </div>
             {accepted.map(({provider:p})=>(
