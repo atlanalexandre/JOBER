@@ -323,6 +323,17 @@ export async function programmerOccurrenceSuivante(missionId, supabaseUrl, heade
       body: `Le paiement de votre prestation du ${dateFr(date)} (${euros(montant)}) n'a pas pu être effectué sur votre carte enregistrée. `
         + "Rien n'a été débité et la série est arrêtée. Réservez à nouveau pour la reprendre.",
     }, supabaseUrl, headers).catch(e => console.error("[serie] notification client échouée :", e.message));
+    // Le prestataire aussi : il venait chaque semaine, et rien ne lui disait
+    // que celle-ci n'aurait pas lieu — il se serait déplacé pour rien (revue
+    // du 23/12/2026). Sans le motif : le paiement du client ne le regarde pas.
+    if (m.prestataire_id) {
+      await notifier({
+        user_id: m.prestataire_id, type: "mission", ref_id: missionId,
+        title: "Série hebdomadaire arrêtée",
+        body: `La prestation « ${m.metier || m.sector || "Prestation"} » du ${dateFr(date)} n'est pas reconduite : la série hebdomadaire s'arrête. `
+          + "Ne vous déplacez pas ce jour-là.",
+      }, supabaseUrl, headers).catch(e => console.error("[serie] notification prestataire échouée :", e.message));
+    }
     return { mode: "paiement_refuse", mission_id: nouvelleId };
   }
 

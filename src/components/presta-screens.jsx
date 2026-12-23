@@ -3260,7 +3260,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                       {m.extra_hours_portee === "commande" ? (
                         <>Le client souhaite ajouter <strong style={{ color:C.text }}>{m.extra_hours_requested}h</strong> à chacune des <strong style={{ color:C.text }}>{joursFactures(m, nombreDeJours(m))} journée(s)</strong> qui n'ont pas encore commencé.</>
                       ) : (
-                        <>Le client souhaite prolonger {m.extra_hours_portee === "jour" ? "la journée en cours" : "la prestation"} de <strong style={{ color:C.text }}>{m.extra_hours_requested}h supplémentaire{m.extra_hours_requested > 1 ? "s" : ""}</strong>.</>
+                        <>Le client souhaite prolonger {m.extra_hours_portee === "jour" ? "la journée en cours" : "la prestation"} de <strong style={{ color:C.text }}>{m.extra_hours_requested} h</strong>.</>
                       )}
                     </div>
 
@@ -3654,7 +3654,17 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                       prestataire de son dû. Le serveur refuse aussi ces deux
                       cas : masquer un bouton ne protège de rien si l'action
                       reste possible. */}
-                  {!m.validation_prestataire && !(finPrestationMs(m) && Date.now() > finPrestationMs(m)) && (
+                  {/* Une prestation commencée — pointée, ou série dont le premier
+                      jour est passé — ne s'annule plus d'ici : le serveur le refuse
+                      (`presta_cancel`, code serie_commencee). Le bouton restait
+                      affiché et échouait à chaque fois (revue du 23/12/2026). On
+                      montre directement la marche à suivre à la place. */}
+                  {!m.validation_prestataire && !(finPrestationMs(m) && Date.now() > finPrestationMs(m)) && (startedAtMap[m.id] || (nombreDeJours(m) > 1 && dateDuJourFr() > String(m.date_debut || m.date || "").slice(0, 10))) && (
+                    <div style={{ marginTop:8, color:C.textMuted, fontSize:11, lineHeight:1.5, textAlign:"center" }}>
+                      Pour arrêter {nombreDeJours(m) > 1 ? "cette série" : "cette prestation"} en cours, écrivez à direction@alane.fr — ce que vous avez déjà fait vous reste dû.
+                    </div>
+                  )}
+                  {!m.validation_prestataire && !(finPrestationMs(m) && Date.now() > finPrestationMs(m)) && !(startedAtMap[m.id] || (nombreDeJours(m) > 1 && dateDuJourFr() > String(m.date_debut || m.date || "").slice(0, 10))) && (
                   <button onClick={async()=>{
                     if(!await showConfirm("Annuler cette prestation ?")) return;
                     const { data:{ session } } = await supabase.auth.getSession();
@@ -4759,7 +4769,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
             <div style={{ width:`${pct}%`, height:"100%", borderRadius:99, background:remaining===0?"#F25E5E":C.violet, transition:"width .3s" }} />
           </div>
           {remaining===0 && <div style={{ marginTop:6, fontSize:11, color:"#F25E5E" }}>Limite atteinte — passez en {planActuel==="free"?"Premium":"Elite"} pour continuer</div>}
-          {remaining>0 && remaining<=2 && <div style={{ marginTop:6, fontSize:11, color:C.accentGold }}>Plus que {remaining} prestation{remaining>1?"s":""} disponible{remaining>1?"s":""}</div>}
+          {remaining>0 && remaining<=2 && <div style={{ marginTop:6, fontSize:11, color:C.accentGold }}>Plus que {remaining} jour{remaining>1?"s":""} de prestation disponible{remaining>1?"s":""} ce mois</div>}
         </div>
       );
     })()}

@@ -6,6 +6,7 @@
 import crypto from "crypto";
 import { partHoraire, montantsDeCloture } from "./_cloture.js";
 import { dureeTexte } from "./_temps.js";
+import { assurerAvoir, lireAvoirs } from "./_avoirs.js";
 
 function escHtml(str) {
   return String(str || "")
@@ -253,6 +254,64 @@ async function facturesDuMois(req, res, { mois, token, supabaseUrl, serviceRoleK
 </body>
 </html>`;
   return res.status(200).send(html);
+}
+
+// Un avoir, rendu sous la facture qu'il corrige, sur sa propre page à
+// l'impression. Il reprend les parties de la facture archivée : un avoir
+// corrige une facture telle qu'elle a été émise.
+const eurAvoir = (x) => Math.abs(Number(x) || 0).toFixed(2).replace(".", ",");
+const dateCourte = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !isNaN(d.getTime()) ? d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" }) : "";
+};
+export function blocAvoir(av, f = {}) {
+  const c = av?.contenu || {};
+  const presta = c.prestataire || {};
+  const client = c.client || {};
+  const tva = Math.abs(Number(av?.montant_tva) || 0);
+  const factureNum = c.facture?.numero || f.invoiceNum || "";
+  const factureLe = dateCourte(c.facture?.emise_le) || f.issueDate || "";
+  return `
+    <div class="card" style="page-break-before:always;break-before:page;margin-top:28px">
+      <div class="header" style="margin-bottom:14px">
+        <div>
+          <div class="logo">${escHtml(presta.societe || presta.nom || f.prestaCompany || f.prestaName || "Prestataire")}</div>
+          <div class="logo-sub">Prestataire indépendant${(presta.siret || f.prestaSiret) ? ` · SIRET ${escHtml(presta.siret || f.prestaSiret)}` : ""}</div>
+        </div>
+        <div class="invoice-meta">
+          <div class="invoice-label">Avoir</div>
+          <div class="invoice-num">${escHtml(av?.numero || "")}</div>
+          <div class="invoice-date">Émis le ${escHtml(dateCourte(av?.emise_le || c.emise_le))}</div>
+        </div>
+      </div>
+      <div class="section-title">Avoir sur la facture ${escHtml(factureNum)}${factureLe ? ` du ${escHtml(factureLe)}` : ""}</div>
+      <div class="line-item">
+        <div class="line-desc">
+          <div class="line-desc-main">${escHtml(c.motif || "Remboursement de la prestation")}</div>
+          <div class="line-desc-detail">Client : ${escHtml(client.nom || f.clientName || "—")}${(client.societe || f.clientCompany) ? ` — ${escHtml(client.societe || f.clientCompany)}` : ""}</div>
+          ${c.prestation?.metier ? `<div class="line-desc-detail">Prestation : ${escHtml(c.prestation.metier)}${c.prestation.date ? ` du ${escHtml(c.prestation.date)}` : ""}</div>` : ""}
+        </div>
+        <div class="line-amount">−${escHtml(eurAvoir(av?.montant_ht))} €</div>
+      </div>
+      <div class="totals">
+        <div class="total-row">
+          <span class="total-row-label">Total HT</span>
+          <span class="total-row-value">−${escHtml(eurAvoir(av?.montant_ht))} €</span>
+        </div>
+        <div class="total-row">
+          <span class="total-row-label">TVA</span>
+          <span class="total-row-value">${tva > 0 ? `−${escHtml(eurAvoir(tva))} €` : "0,00 €"}</span>
+        </div>
+        <div class="total-row total-ttc">
+          <span class="total-row-label">Total de l'avoir</span>
+          <span class="total-row-value">−${escHtml(eurAvoir(av?.montant_ttc))} €</span>
+        </div>
+      </div>
+      <div class="legal">
+        ${c.total ? "Cet avoir annule intégralement la facture citée." : "Cet avoir annule partiellement la facture citée, à hauteur du montant ci-dessus."}
+        <br/>Avoir établi par le mandataire de facturation du prestataire, en son nom et pour son compte, en vertu du mandat qu'il a accepté (art. 289, I-2 du CGI).
+      </div>
+    </div>`;
 }
 
 // Le rendu d'UNE facture, partagé par la facture seule et par l'export du mois.
@@ -668,6 +727,22 @@ async function produireFacture(mission, userId, { supabaseUrl, serviceRoleKey })
       console.error(`[invoice] archivage de ${invoiceNum} impossible :`, e.message);
     }
   }
+  // Les avoirs qui corrigent cette facture (revue du 23/12/2026). Émis ici
+  // s'il en manque un : une prestation remboursée AVANT que sa facture soit
+  // émise reçoit sa facture, puis son avoir, au même affichage. Un échec
+  // n'empêche pas la facture de s'afficher — il est journalisé, et l'avoir
+  // sera émis au prochain affichage.
+  let avoirs = [];
+  if (invoiceNum) {
+    const hdrsLecture = { "apikey": serviceRoleKey, "Authorization": `Bearer ${serviceRoleKey}`, "Accept": "application/json" };
+    await assurerAvoir({ ...mission, invoice_number: invoiceNum }, { supabaseUrl, headers: hdrsLecture, contexte: "invoice/avoir" });
+    try {
+      avoirs = await lireAvoirs(mission_id, supabaseUrl, hdrsLecture);
+    } catch (e) {
+      console.error(`[invoice] avoirs de ${mission_id} illisibles — facture affichée sans eux :`, e.message);
+    }
+  }
+
   const secteur = mission.sector || "";
   const ville = mission.ville || "";
   const adresse = mission.adresse || "";
@@ -690,7 +765,7 @@ async function produireFacture(mission, userId, { supabaseUrl, serviceRoleKey })
     ? metier
     : heuresSupp > 0
       ? `${metier} — ${dureeTexte(hours - heuresSupp)} × ${eurTarif(tarifHoraire)} €/h`
-        + ` + ${dureeTexte(heuresSupp)} supplémentaires × ${eurTarif(tarifSupp)} €/h${suffixeJours}`
+        + ` + ${dureeTexte(heuresSupp)} ajoutées à la demande du client × ${eurTarif(tarifSupp)} €/h${suffixeJours}`
       : `${metier} — ${dureeTexte(hours)} × ${eurTarif(tarifHoraire)} €/h${suffixeJours}`;
   const ligneAjout = (ajoutJournees > 0
     ? ` + ${heuresAjoutees}h ajoutées à certaines journées (${eurTarif(ajoutJournees)} €)`
@@ -1056,6 +1131,8 @@ async function produireFacture(mission, userId, { supabaseUrl, serviceRoleKey })
         ${mandatAccepte ? "Ce document tient lieu de facture acquittée." : ""}
       </div>
     </div>
+
+    ${avoirs.map(av => blocAvoir(av, { prestaName, prestaCompany, prestaSiret, clientName, clientCompany, invoiceNum, issueDate })).join("")}
 
     <button class="print-btn" onclick="window.print()">🖨️ Imprimer / Télécharger en PDF</button>
     <button class="retour-btn" onclick="retourApplication()">← Retour à l'application</button>

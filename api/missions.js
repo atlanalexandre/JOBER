@@ -11,7 +11,7 @@ import { calculerFrais, lireFraisService, lireFraisServiceEtat } from "./_montan
 import { lireComptesAuth } from "./_auth.js";
 import { motsSuspects, signalerAuBackOffice } from "./_moderation.js";
 import { alerteExterieureDue, nomExpediteur, texteSmsMessage, DELAI_NON_LU_MS, HISTORIQUE_MAX } from "./_messagerie.js";
-import { sansPrestataireTrouve, fraisRetenusAnnulationClient } from "./_annulation.js";
+import { sansPrestataireTrouve, fraisRetenusAnnulationClient, arriveeSignaleeATemps } from "./_annulation.js";
 import { verifierPaiementReservation, delaiReponseMinutes, rembourserDoublonPaiement, messageDoublon } from "./_paiement.js";
 import { abonnementEchu, retrograderEnGratuit } from "./_abonnement.js";
 import { prixHeuresSupp, tarifSuppValide, TARIF_SUPP_MIN, TARIF_SUPP_MAX, surPlusieursJours, porteeDemande, joursFactures,
@@ -1343,7 +1343,7 @@ export async function appliquerHeuresSupp({ missionId, paymentIntent, clientId, 
   if (mPresta) {
     await notifier({
         user_id: mPresta, type: "mission", title: "💶 Prolongation réglée",
-        body: `Le client a réglé les ${extraH} h supplémentaires. La prestation est prolongée, et le montant s'ajoute à votre versement.`, ref_id: missionId,
+        body: `Le client a réglé la prestation supplémentaire (${extraH} h). La prestation est prolongée, et le montant s'ajoute à votre versement.`, ref_id: missionId,
       }, SUPABASE_URL, headers).catch(e => console.error("[heures_supp] notification non envoyée :", e.message));
     sendPushToUser(mPresta, { title: "💶 Prolongation réglée", body: `${extraH} h supplémentaires confirmées.`, url: "/" }, SUPABASE_URL, headers).catch(e => console.error("[missions/confirmer_heures_supp] échec ignoré :", e?.message));
   }
@@ -2768,7 +2768,7 @@ export default async function handler(req, res) {
       // l'identifiant part directement dans une URL PostgREST.
       if (!isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
 
-      const mr = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,status,client_id,prestataire_id,metier,sector,date,date_debut,date_fin,heure_debut,hours,started_at,validation_prestataire,titre,montant_total,payout_due_at`, { headers });
+      const mr = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,status,client_id,prestataire_id,metier,sector,date,date_debut,date_fin,heure_debut,hours,started_at,arrived_at,arrival_delay_minutes,arrivee_localisation,identite_statut,validation_prestataire,titre,montant_total,payout_due_at`, { headers });
       const missions = await mr.json();
       const mission = Array.isArray(missions) && missions[0];
       if (!mission) return res.status(404).json({ error: "Prestation introuvable" });
@@ -2783,8 +2783,11 @@ export default async function handler(req, res) {
       // a confirmé la fin. Le passage en `disputed` la fait sortir du filtre
       // `status=eq.assigned` de l'auto-validation : les fonds cessent d'être
       // libérables tant que le litige n'est pas tranché.
+      // Même chose quand le prestataire a signalé son arrivée à l'heure sans
+      // démarrer : le client ne peut plus annuler de lui-même (arrivee_signalee),
+      // le litige est son seul recours (23/12/2026).
       const contestableAvantValidation =
-        mission.status === "assigned" && mission.validation_prestataire;
+        mission.status === "assigned" && (mission.validation_prestataire || arriveeSignaleeATemps(mission));
       if (mission.status !== "completed" && !contestableAvantValidation) {
         return res.status(400).json({
           error: "Un litige ne peut être signalé qu'une fois la prestation terminée.",
@@ -4174,7 +4177,7 @@ export default async function handler(req, res) {
       if (!isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
 
       const mRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,client_id,prestataire_id,status,stripe_payment_intent,montant_total,metier,sector,date,heure_debut,hours,tarif_horaire,date_debut,date_fin,arrived_at,started_at,validation_prestataire,heures_ajoutees_detail,extra_hours_appliquees,extra_hours_tarif,extra_hours_payment_intent,heures_ajoutees_total`,
+        `${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,client_id,prestataire_id,status,stripe_payment_intent,montant_total,metier,sector,date,heure_debut,hours,tarif_horaire,date_debut,date_fin,arrived_at,arrival_delay_minutes,arrivee_localisation,identite_statut,started_at,validation_prestataire,heures_ajoutees_detail,extra_hours_appliquees,extra_hours_tarif,extra_hours_payment_intent,heures_ajoutees_total`,
         { headers }
       );
       const mData = await mRes.json();
@@ -4194,6 +4197,17 @@ export default async function handler(req, res) {
         return res.status(409).json({
           code: "presence_declaree",
           error: "Le prestataire a confirmé être intervenu. Si ce n'est pas le cas, signalez-le : notre équipe examine la situation et vous répond sous 72 h.",
+        });
+      }
+      // Le prestataire a signalé son arrivée à l'heure, la prestation n'a pas
+      // démarré : client absent, ou désaccord sur place. Ni l'annulation ni le
+      // « personne n'est venu » ne remboursent d'office — l'équipe tranche par
+      // un litige, qui gèle le versement (api/_annulation.js, 23/12/2026).
+      if (arriveeSignaleeATemps(mission)) {
+        return res.status(409).json({
+          code: "arrivee_signalee",
+          error: "Le prestataire est arrivé sur place à l'heure prévue (position vérifiée ou identité confirmée) : la prestation ne peut plus être annulée d'ici. "
+               + "Si elle n'a pas pu avoir lieu, signalez-le : notre équipe examine la situation et vous répond sous 72 h. Le paiement reste bloqué d'ici là.",
         });
       }
       // Une prestation COMMENCÉE ne s'annule plus : l'annulation rendait tout
@@ -6121,6 +6135,7 @@ export default async function handler(req, res) {
       if (!mission_id || !isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
       let courant = mission_id;
       let arretees = 0;
+      let derniere = null;
       for (let i = 0; courant && i < 120; i++) {
         const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${courant}&client_id=eq.${caller.id}`, {
           method: "PATCH", headers: { ...headers, "Prefer": "return=representation" },
@@ -6136,6 +6151,7 @@ export default async function handler(req, res) {
           break;
         }
         arretees++;
+        derniere = rows[0];
         const fr = await fetch(`${SUPABASE_URL}/rest/v1/missions?parent_mission_id=eq.${courant}&select=id&limit=1`, { headers });
         const fils = await fr.json().catch(() => null);
         if (!fr.ok || !Array.isArray(fils)) {
@@ -6145,6 +6161,17 @@ export default async function handler(req, res) {
         courant = fils[0]?.id || null;
       }
       console.log(`[arreter_serie] ${caller.id} arrête la série de ${mission_id} (${arretees} prestation(s))`);
+      // Le prestataire venait chaque semaine : rien ne lui disait que la série
+      // s'arrêtait (revue du 23/12/2026). Les semaines déjà réservées restent
+      // prévues — seule leur annulation, avec ses règles, les retire.
+      if (derniere?.prestataire_id) {
+        await notifier({
+          user_id: derniere.prestataire_id, type: "mission", ref_id: derniere.id,
+          title: "Série hebdomadaire arrêtée",
+          body: `Le client a arrêté la série « ${derniere.metier || derniere.sector || "Prestation"} » : aucune nouvelle semaine ne vous sera proposée. `
+            + "Les prestations déjà réservées restent prévues.",
+        }, SUPABASE_URL, headers).catch(e => console.error("[arreter_serie] prestataire non prévenu :", e?.message));
+      }
       return res.status(200).json({ success: true, arretees });
     }
 
@@ -6833,7 +6860,7 @@ export default async function handler(req, res) {
             title: portee?.portee === "commande" ? "✏️ Demande de modification de commande" : "⏱ Demande de prestation supplémentaire",
             body: portee?.portee === "commande"
               ? `Le client souhaite ajouter ${eh}h par jour sur les ${portee.jours} journée${portee.jours > 1 ? "s" : ""} à venir de la prestation. Acceptez ou refusez depuis l'application.`
-              : `Le client souhaite prolonger la prestation de ${eh}h supplémentaire${eh > 1 ? "s" : ""}${portee ? " aujourd'hui" : ""}. Acceptez ou refusez depuis l'application.`,
+              : `Le client souhaite prolonger la prestation de ${eh} h${portee ? " aujourd'hui" : ""}. Acceptez ou refusez depuis l'application.`,
             ref_id: mission_id,
           }, SUPABASE_URL, headers).catch(e => console.error("[missions/request_extra_hours] échec ignoré :", e?.message));
 
@@ -6854,7 +6881,7 @@ export default async function handler(req, res) {
                 subject: "⏱ Demande de prestation supplémentaire",
                 html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;background:#0A1628;color:#fff;padding:32px;border-radius:16px">
                   <h2 style="color:#A29BFE;margin:0 0 12px">⏱ Prestation supplémentaire demandée</h2>
-                  <p>Le client souhaite prolonger la prestation de <strong style="color:#fff">${eh}h supplémentaire${eh > 1 ? "s" : ""}</strong>.</p>
+                  <p>Le client souhaite prolonger la prestation de <strong style="color:#fff">${eh} h</strong>.</p>
                   <p style="margin-top:12px">Ouvrez l'application pour accepter ou refuser cette demande :</p>
                   <p style="margin-top:16px"><a href="${appUrl()}" style="display:inline-block;background:#10D98F;color:#fff;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:700;font-size:15px">Ouvrir ALANE</a></p>
                   <p style="margin-top:24px;color:rgba(255,255,255,0.5);font-size:12px">L'équipe ALANE · <a href="https://www.alane.fr" style="color:#7C6FE0;text-decoration:none;">www.alane.fr</a></p>
@@ -6867,7 +6894,7 @@ export default async function handler(req, res) {
         // Web push au prestataire
         sendPushToUser(mission.prestataire_id, {
           title: "⏱ Demande de prestation supplémentaire",
-          body: `Le client souhaite prolonger la prestation de ${eh}h supplémentaire${eh > 1 ? "s" : ""}. Acceptez ou refusez dans l'app.`,
+          body: `Le client souhaite prolonger la prestation de ${eh} h. Acceptez ou refusez dans l'app.`,
           url: "/",
         }, SUPABASE_URL, headers).catch(e => console.error("[missions/request_extra_hours] échec ignoré :", e?.message));
       }

@@ -1534,6 +1534,7 @@ Les 78 fichiers de `/api` — 21 points d'entrée et 57 modules partagés préfi
 | `_auth.js`, `_email.js` | Fonctions partagées — `verifyUser`, envoi d'emails, hachage. `sendEmail()` rend `true` (accepté), `false` (refus durable de Resend, sans second essai), `null` (clé absente, rien n'est tenté) ou rien (`undefined` : deux pannes — une limite de débit 429 compte pour une panne). Les trois dernières issues sont fausses pour qui teste `if (envoye)` (29/10/2026) |
 | `stripe-intent.js` | PaymentIntent, SetupIntent, portail de facturation, suppression de carte. **L'identifiant client Stripe se lit dans `profiles.stripe_customer_id`, jamais dans le corps de la requête** — helper `clientStripeDuCompte()`, qui le crée et le persiste s'il manque. Depuis le 18/12/2026, il le **cherche d'abord chez Stripe** par `metadata['supabase_id']` : un client créé dont l'identifiant n'avait pas pu être enregistré était recréé au-delà des 24 h de la clé d'idempotence, et la carte mémorisée sur le premier devenait inutilisable. Le portail d'abonnement revient toujours sur `appUrl()`, jamais sur l'en-tête Origin ou Referer choisi par l'appelant. Le PaymentIntent porte toujours ce `customer` : sans lui, Stripe refuse toute confirmation avec une carte enregistrée Tout identifiant de carte reçu du navigateur passe par le contrôle de format `^pm_[A-Za-z0-9]+$` avant d'entrer dans une adresse Stripe appelée avec la clé secrète — le paiement d'heures supplémentaires y échappait jusqu'au 11/11/2026 |
 | `_dependance.js` | Détection de la dépendance économique et de l'intégration durable (CGPS art. 10D) — `couplesADependance()`. Seuils réglables par `platform_settings.seuils_dependance`. Exposé au backoffice par l'action `signaux_dependance` |
+| `_avoirs.js` | **Avoirs** sur une facture déjà émise quand la prestation est remboursée — `assurerAvoir()` (rappelable sans risque), `avoirApresRemboursement()`. Série `AV-…` par prestataire, archivée dans `factures_archives`. Voir « Avoirs » plus bas |
 | `_cashback.js` | Le cashback en réduction du paiement — `reductionCashback()`, `debiterCashback()`, `restituerCashback()`, `plafonnerRemboursement()`. Importé aussi par `payment.jsx` : le tunnel AFFICHE la réduction avec la même fonction que celle qui la calcule côté serveur |
 | `_paiement.js` | Vérification d'un paiement de réservation — `verifierPaiementReservation()`, `controlerPaiement()`, `delaiReponseMinutes()`. Appelé par `assign_after_payment` et `affecter_tiers` **avant toute autre opération** : le paiement est relu chez Stripe (abouti, en euros, non remboursé, `metadata[mission]` et `metadata[client]` égaux à la prestation et à l'appelant, montant de la prestation). Refuse tout identifiant `wallet_…`. Calcule aussi le délai de réponse du prestataire. Voir §6 « Réserver : ce qui est vérifié, et quand » ; `paiementsAboutisDe()` (13/11/2026) : les paiements de réservation aboutis d'une prestation, lus chez Stripe — la clôture des demandes dépassées les rembourse au lieu de les ignorer |
 | `_recurrence.js` | Séries hebdomadaires — `programmerOccurrenceSuivante()` crée, débite et propose la semaine suivante ; `dateSuivante()`, `montantOccurrence()`. Appelé par `complete` et la validation automatique. Voir §6 « Réserver chaque semaine » |
@@ -1789,6 +1790,27 @@ L'état est désormais figé **à l'émission**, c'est-à-dire à l'attribution 
 où la facture existe juridiquement. Les affichages suivants relisent cet instantané. Deux
 déclencheurs interdisent en base toute modification et toute suppression : une erreur se
 corrige par un avoir, pas par une réécriture.
+
+**Avoirs** (`api/_avoirs.js`, revue du 23/12/2026). Rien n'émettait l'avoir annoncé : un client
+remboursé après avoir téléchargé sa facture la gardait valable pour le montant entier. Désormais :
+
+- un avoir est dû quand une prestation **numérotée** est remboursée — `closed` ou `cancelled`
+  (rien versé au prestataire), ou `completed` après un litige dénoué (`resolution_executee_cause`,
+  versement réduit au reliquat). Son montant HT = facturé − ce que le prestataire touche − avoirs
+  déjà émis ; une prestation ordinaire n'en reçoit jamais (un écart de moins de 5 centimes relu sur
+  la prestation est un arrondi) ;
+- il est émis **au remboursement** (`executerResolution`, `manual_refund`, `cancel_mission`,
+  `stripe-refund`) et, à défaut, **au prochain affichage** de la facture (`assurerAvoir`, rappelable
+  sans risque : il relit les avoirs existants) ;
+- série propre par prestataire, continue : `AV-{12 premiers caractères de son id}-000001`, au nom du
+  prestataire par son mandataire de facturation, avec le numéro et la date de la facture corrigée ;
+- archivé dans **`factures_archives`** (aucune table nouvelle), `numero` commençant par `AV-`,
+  montants **négatifs**, `contenu.type = "avoir"`, `contenu.facture`, `contenu.motif`, `contenu.total` ;
+- affiché sous la facture qu'il corrige, sur sa propre page à l'impression, donc aussi dans l'export
+  du mois. `e2e/108`.
+
+Les frais de service d'ALANE n'y figurent pas : ils ne sont pas sur la facture du prestataire, et leur
+propre facture attend l'immatriculation (IMMATRICULATION.md).
 
 Conservation **dix ans** (art. L123-22 du Code de commerce). Le droit à l'effacement ne s'y
 oppose pas : le RGPD art. 17.3.b réserve les traitements nécessaires à une obligation légale.
@@ -4192,9 +4214,10 @@ mesure, avec le délai des 48 h ». Le client ne paie jamais la série d'avance.
 | Réservation | client, écran de réservation | Case « 🔁 Répéter chaque semaine » (date unique, hors urgence, jamais chez un tiers : la plateforme y choisit le prestataire, CGPS art. 5.2). La prestation porte `recurrence = 'weekly'` |
 | Paiement de la 1re semaine | client, tunnel | Accord exprès obligatoire (case décochée, paiement bloqué sans elle) pour les prélèvements suivants. `stripe-intent` rattache la carte au client (`setup_future_usage = off_session`) **d'office**, quoi qu'envoie le navigateur |
 | Validation d'une semaine | client (`complete`), tâche planifiée (validation automatique après 24 h) **ou** back-office (« Valider de force », depuis le 29/09/2026 — il arrêtait la série sans le dire) | `programmerOccurrenceSuivante()` de `api/_recurrence.js` : crée la semaine suivante (J + 7, même prestataire, même tarif, frais d'une prestation simple), la **débite seule** sur la carte de la première (`off_session`, clé d'idempotence **fixe** `serie-suivante-{id de la semaine validée}` — elle était tirée au hasard, et deux validations simultanées débitaient deux fois ; un appel concurrent reçoit l'erreur d'idempotence de Stripe et retire son doublon), puis la propose au prestataire (`prevenirNouvelleDemande()`, `api/_nouvelle_demande.js`) avec le délai de réponse ordinaire. Une réponse de Stripe perdue est rejouée une fois avec la même clé ; si le rejeu trouve le premier envoi **encore en cours** chez Stripe (409 d'idempotence avec les mêmes paramètres), ce n'est pas un doublon : on attend 3 s et on redemande (30/09/2026 — la semaine d'un client débité était supprimée). Si l'issue reste inconnue, **rien n'est annoncé au client**, la semaine reste en attente, **l'équipe est prévenue par courriel** (métadonnée Stripe à chercher), et `cron-abandon` ne l'annule plus (`parent_mission_id=is.null`). Depuis le 28/10/2026, une **erreur 5xx de Stripe au prélèvement** est aussi une issue inconnue — elle passait pour un refus : semaine annulée, « Rien n'a été débité » annoncé sans le savoir — et la carte de la première semaine, illisible sur une panne passagère (429, 5xx), est **relue une fois** avant de conclure à « carte non enregistrée », qui arrêtait la série. Le 29/10/2026 : la même règle vaut pour le troisième envoi (après un premier encore en cours chez Stripe), qui ne vérifiait pas la 5xx ; et une **limite de débit** de Stripe (429, rien n'est exécuté) est rejouée une fois avec la même clé au lieu d'arrêter la série d'un client dont la carte était bonne — et si elle persiste, la semaine reste en attente et l'équipe est prévenue, avec un courriel qui dit qu'**aucun prélèvement n'a été exécuté** (30-31/10/2026) — seulement si le premier envoi avait reçu sa réponse : rejoué après une réponse perdue, il a pu aboutir, et le courriel garde la consigne de chercher le paiement dans Stripe (01/11/2026). Au troisième envoi (premier encore en cours chez Stripe), un 429 est une issue inconnue comme une 5xx (31/10/2026). Un paiement que Stripe **traite encore** (`processing`, `requires_capture`) est aussi une issue inconnue (19/11/2026) : lu comme un refus, la semaine était annulée et le client lisait « Rien n'a été débité » sur une carte bientôt débitée |
+| Carte refusée à la semaine suivante | tâche planifiée | La semaine est annulée, la série s'arrête ; le client est prévenu, **et le prestataire** (« Série hebdomadaire arrêtée — ne vous déplacez pas ce jour-là », sans le motif) — il ne l'était pas jusqu'au 23/12/2026 et pouvait se déplacer pour rien |
 | Réponse du prestataire | prestataire | Comme toute réservation : accepte, ou refuse → remboursement intégral de cette semaine, et la série s'arrête (plus de semaine validée) |
 | Versement | tâche planifiée | Règle commune : 48 h après la fin de **chaque** prestation |
-| Arrêt | client, « Arrêter la série » dans ses prestations | Action `arreter_serie` : `recurrence` remise à `null` sur la prestation et ses suivantes. Les semaines déjà payées restent prévues et s'annulent par l'annulation ordinaire |
+| Arrêt | client, « Arrêter la série » dans ses prestations | Action `arreter_serie` : `recurrence` remise à `null` sur la prestation et ses suivantes. Les semaines déjà payées restent prévues et s'annulent par l'annulation ordinaire. Le prestataire reçoit « Série hebdomadaire arrêtée » (23/12/2026) |
 
 **La semaine suivante reprend la durée RÉSERVÉE** (étude du 13/10/2026, `e2e/17`). Des heures
 supplémentaires payées une semaine s'ajoutent à `hours` (prestation d'un jour) : la semaine
@@ -4638,6 +4661,7 @@ Règle décidée par Alexandre le 30/09/2026 :
 | « Oui, elle a eu lieu » | peu importe | `complete` — autorisé sans confirmation du prestataire **pour une prestation jamais pointée dont l'horaire est passé**, et seulement elle |
 | « Non, personne n'est venu » | non | `cancel_client` : le retard dépasse le seuil de défaillance, **remboursement intégral, frais compris** (CGPS 8.2) |
 | « Non, personne n'est venu » | **oui** | `cancel_client` répond **409 `presence_declaree`** : parole contre parole, c'est un **litige** (`dispute`), qui gèle le virement ; l'équipe tranche |
+| « Non, elle n'a pas eu lieu » — **arrivée prouvée à l'heure** (position sur place ou identité confirmée), pas de démarrage | — | `cancel_client` répond **409 `arrivee_signalee`** : c'est un **litige** (23/12/2026) |
 | pas de réponse | — | validation automatique 24 h après l'heure de fin prévue, comme avant |
 
 La question part de la tâche planifiée (toutes les 2 h), avec la relance « pointage
@@ -4645,6 +4669,23 @@ manquant » du prestataire, **une seule fois** : une notification `La prestation
 lieu ?` portant `ref_id` sert de témoin. `cancel_client` refuse désormais **toute** annulation
 d'une prestation dont le prestataire a confirmé la fin — le client pouvait jusque-là se
 rembourser, frais compris, alors que le prestataire déclarait avoir travaillé.
+
+**Client absent à l'arrivée** (revue du 23/12/2026, `e2e/109`). Les CGPS (art. 8.1) disent :
+« Si le Client ne se présente pas, le montant intégral de la prestation est dû au Prestataire. »
+Or `cancel_client` ignorait `arrived_at` : le retard se mesurait à l'horloge, si bien qu'un client
+absent qui annulait — ou répondait « personne n'est venu » — une fois le seuil passé était
+remboursé en entier, frais compris, et le prestataire venu ne touchait rien. Désormais
+`arriveeSignaleeATemps()` (`api/_annulation.js`) : arrivée signalée, pas de démarrage, retard
+d'arrivée (`arrival_delay_minutes`) sous le seuil, **et arrivée prouvée** — téléphone constaté sur place
+au pointage (`arrivee_localisation = 'sur_place'`) ou identité confirmée par le client
+(`identite_statut = 'confirmee'`), la parole du prestataire seule ne suffisant pas (demande du
+propriétaire du projet, 23/12/2026) → `cancel_client` refuse (409
+`arrivee_signalee`) **avant tout remboursement**, et `dispute` accepte ce cas comme celui de la fin
+confirmée. Le litige gèle le versement ; l'équipe tranche (« verser » paie la durée prévue). Une
+arrivée signalée **après** le seuil reste une défaillance : l'annulation sans frais demeure. Les
+messages de la tâche planifiée ne disent plus « arrivée non signalée » à qui l'a signalée
+(« Prestation non démarrée ⚠️ » ; au client : « votre prestataire a signalé son arrivée sur
+place »), et l'écran du client propose « Non, elle n'a pas eu lieu », qui ouvre le signalement.
 
 ### L'accueil client montre la prochaine prestation
 
@@ -4976,6 +5017,8 @@ non payées et les prestations refusées (déjà remboursées) se clôturent com
   intégralement le client des journées déjà faites, et le prestataire n'était payé de rien. Une
   série dont la première journée est passée, ou déjà pointée, est refusée (409
   `serie_commencee`) : elle se règle avec l'administration.
+  Depuis le 23/12/2026, l'écran du prestataire n'affiche plus le bouton « Annuler la prestation »
+  dans ce cas (il échouait à chaque fois) : il montre à la place l'adresse direction@alane.fr.
 - **une prestation commencée ne s'annule plus, quel que soit le nombre de jours, ni par le
   prestataire ni par le client** (relecture du 03/10/2026, `e2e/60`). Une journée pointée à 8 h
   et annulée à 14 h rendait tout au client et ne payait rien des six heures faites. Côté
