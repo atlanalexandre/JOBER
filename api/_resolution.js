@@ -30,6 +30,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { montantsDeCloture, nombreDeJours } from "./_cloture.js";
+import { joursAuQuota, lireJoursAbsents } from "./_absences.js";
 import { compterAuQuota } from "./missions.js";
 import { plafonnerRemboursement, restituerCashback } from "./_cashback.js";
 import { valeurHeuresRetirees, rembourserHeuresRetirees } from "./_decalage.js";
@@ -280,7 +281,7 @@ export async function executerResolution({
     // avant la validation. Déjà clôturée, la validation l'a comptée (relecture
     // du 15/10/2026, `e2e/96`).
     if (premiereCloture && mission.prestataire_id) {
-      await compterAuQuota(mission.prestataire_id, nombreDeJours(mission), supabaseUrl, headers, "resolution/verser");
+      await compterAuQuota(mission.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(mission.id, supabaseUrl, headers, "resolution/verser") }, nombreDeJours(mission)), supabaseUrl, headers, "resolution/verser");
     }
     return { ok: true, statut: "completed" };
   }
@@ -473,7 +474,7 @@ export async function executerResolution({
   // quota si aucune validation ne l'a comptée (relecture du 15/10/2026).
   // Intégralement remboursée, elle ne compte pas.
   if (aVerser && premiereClotureRemb && mission.prestataire_id) {
-    await compterAuQuota(mission.prestataire_id, nombreDeJours(mission), supabaseUrl, headers, "resolution/rembourser");
+    await compterAuQuota(mission.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(mission.id, supabaseUrl, headers, "resolution/rembourser") }, nombreDeJours(mission)), supabaseUrl, headers, "resolution/rembourser");
   }
   return { ok: true, statut: aVerser ? "completed" : "closed", versementPrestataire: aVerser ? reste : 0 };
 }

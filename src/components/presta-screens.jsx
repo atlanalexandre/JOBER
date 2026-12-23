@@ -8,7 +8,9 @@ import { SECTORS, METIERS, METIERS_TARIFS, DOCS_REQUIS, docsRequisPour, JOURS, P
 import { MAX_REFERENCES, referenceVivante, statutAffiche } from "../../api/_references_regles.js";
 import { titresNonCouverts, metiersDeclares, casierExige, casierValide } from "../../api/_qualifications.js";
 import { Btn, Badge, Input, StepHeader, Select, IbanInput, LaunchBadge, fetchOffreLancement, AddressAutocomplete, formatPhone, showToast, showConfirm, BlocPropositionResolution, ouvrirFacture, BoutonFacturesDuMois, checkIban } from "./ui.jsx";
-import { fenetrePointage, fenetrePartagePosition, finPrestationMs } from "../../api/_temps.js";
+import { fenetrePointage, fenetrePartagePosition, finPrestationMs, dateDuJourFr } from "../../api/_temps.js";
+import { joursCouverts } from "../../api/_creneaux.js";
+import { joursAbsents } from "../../api/_absences.js";
 import { prixHeuresSupp, joursFactures, tarifSuppFixe } from "../../api/_heures_supp.js";
 import { nombreDeJours } from "../../api/_montant.js";
 import { manquesCv, metiersSansExperience, nettoyerCv, CV_LIMITES } from "../../api/_cv.js";
@@ -223,6 +225,71 @@ function ContractModal({ title, contractText, onSign, onClose }) {
 // Le sortant choisit dans une liste fermée, il ne saisit pas d'identifiant : le
 // serveur ne propose que des professionnels du bon métier, libres sur le créneau
 // et dont le tarif tient dans la commande.
+// Déclarer l'absence d'une journée d'une série (23/12/2026) : la journée est rendue
+// au client, et ni versée ni comptée au quota. Règles : api/_absences.js.
+function AbsenceModal({ mission, onClose, onDeclaree }) {
+  const absents = joursAbsents(mission).map(e => e.jour);
+  const tous = joursCouverts(mission);
+  const aujourdHui = dateDuJourFr();
+  const possibles = tous.filter((j, i) => i > 0 && j >= aujourdHui && !absents.includes(j));
+  const [choisi, setChoisi] = useState(possibles[0] || "");
+  const [envoi, setEnvoi] = useState(false);
+  const jourFr = (j) => new Date(`${j}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday:"long", day:"numeric", month:"long", timeZone:"Europe/Paris" });
+  const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const declarer = async () => {
+    if (!choisi || envoi) return;
+    if (!await showConfirm(`Déclarer votre absence le ${jourFr(choisi)} ? Cette journée sera remboursée au client et ne vous sera pas versée.`)) return;
+    setEnvoi(true);
+    try {
+      const { data: sd } = await supabase.auth.getSession();
+      const r = await fetch("/api/missions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${sd?.session?.access_token || ""}` },
+        body: JSON.stringify({ action: "declarer_absence", mission_id: mission.id, jour: choisi }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { showToast(j.error || "L'absence n'a pas pu être déclarée.", "error"); setEnvoi(false); return; }
+      onDeclaree(choisi);
+    } catch (e) {
+      console.error("[absence] déclaration impossible :", e?.message);
+      showToast("Envoi impossible — vérifiez votre connexion.", "error");
+      setEnvoi(false);
+    }
+  };
+  return (
+    <div style={{ position:"fixed", overflowY:"auto", inset:0, background:"rgba(0,0,0,0.85)", zIndex:9999, display:"flex", alignItems:"safe center", justifyContent:"safe center" }}>
+      <div style={{ background:"#0D1B3E", borderRadius:20, padding:24, margin:20, maxWidth:480, width:"100%" }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
+          <h3 style={{ color:C.violet, fontSize:16, fontWeight:800, margin:0, fontFamily:font.display }}>Déclarer une absence</h3>
+          <button onClick={onClose} style={{ background:"transparent", border:"none", color:C.textSub, cursor:"pointer", fontSize:20, lineHeight:1, padding:"0 4px" }}>×</button>
+        </div>
+        <div style={{ color:C.textSub, fontSize:12, lineHeight:1.6, marginBottom:14 }}>
+          Vous ne pourrez pas assurer une journée de cette prestation ? Déclarez-la le plus tôt possible :
+          le client est prévenu et cette journée lui est remboursée. Elle ne vous est pas versée et ne compte pas
+          dans votre quota. Les autres journées sont maintenues.
+        </div>
+        {possibles.length === 0 ? (
+          <div style={{ color:C.textSub, fontSize:13, textAlign:"center", padding:"12px 0" }}>Aucune journée à venir ne peut être déclarée.</div>
+        ) : (
+          <div style={{ display:"flex", flexDirection:"column", gap:6, marginBottom:16, maxHeight:"45vh", overflowY:"auto" }}>
+            {possibles.map(j => (
+              <button key={j} onClick={() => setChoisi(j)}
+                style={{ textAlign:"left", padding:"11px 12px", borderRadius:10, cursor:"pointer", fontFamily:"inherit", fontSize:13,
+                         border:`1px solid ${choisi===j ? C.violet : "rgba(255,255,255,0.12)"}`, background: choisi===j ? "rgba(124,111,224,0.15)" : "transparent", color:C.text }}>
+                {majuscule(jourFr(j))}{j === aujourdHui ? " (aujourd'hui)" : ""}
+              </button>
+            ))}
+          </div>
+        )}
+        <button onClick={declarer} disabled={!choisi || envoi}
+          style={{ width:"100%", padding:"12px", borderRadius:10, border:"none", background: choisi && !envoi ? C.violet : "rgba(255,255,255,0.1)", color:"#fff", fontWeight:800, fontSize:13, cursor: choisi && !envoi ? "pointer" : "default", fontFamily:"inherit" }}>
+          {envoi ? "Envoi…" : "Déclarer mon absence"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function RemplacementModal({ missionId, onClose, onEnvoye }) {
   const [candidats, setCandidats] = useState(null);   // null = chargement
   const [erreur, setErreur]       = useState(null);
@@ -2591,6 +2658,7 @@ export function PMissionsTab({ onNavigate, onResume }) {
   // Remplacement (CGPS art. 9) : id de la prestation dont on ouvre la modale,
   // et demandes déjà en attente pour ne pas en proposer deux.
   const [remplacementPour, setRemplacementPour] = useState(null);
+  const [absencePour, setAbsencePour] = useState(null);
   const [remplacementsEnCours, setRemplacementsEnCours] = useState({});
 
   const chargerRemplacements = async () => {
@@ -3542,6 +3610,22 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                       </button>
                     )
                   )}
+                  {/* Série commencée : une journée à venir peut être déclarée absente
+                      (23/12/2026). Avant le début, le remplacement et l'annulation
+                      ci-dessus s'en chargent. */}
+                  {startedAtMap[m.id] && joursCouverts(m).length > 1 && !m.validation_prestataire && (
+                    <>
+                      {joursAbsents(m).length > 0 && (
+                        <div style={{ marginTop:8, color:C.textSub, fontSize:11, lineHeight:1.5 }}>
+                          📅 Journées non assurées : {joursAbsents(m).map(e => new Date(`${e.jour}T12:00:00Z`).toLocaleDateString("fr-FR", { day:"numeric", month:"short", timeZone:"Europe/Paris" })).join(", ")}
+                        </div>
+                      )}
+                      <button onClick={()=>setAbsencePour(m)}
+                        style={{ width:"100%", marginTop:8, padding:"10px", borderRadius:10, border:"1px solid rgba(240,180,41,0.4)", background:"rgba(240,180,41,0.08)", color:C.accentGold, fontWeight:700, fontSize:12, cursor:"pointer", fontFamily:"inherit" }}>
+                        📅 Déclarer une absence
+                      </button>
+                    </>
+                  )}
                   {/* Le bouton d'annulation disparaît dès que la prestation est
                       faite : le prestataire l'a confirmée, ou l'heure de fin est
                       passée. Il restait affiché sous « Validé — en attente
@@ -3593,6 +3677,14 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
         </div>
       )}
 
+      {absencePour && (
+        <AbsenceModal
+          mission={absencePour}
+          onClose={()=>setAbsencePour(null)}
+          onDeclaree={(jour)=>{ setAbsencePour(null); showToast("Absence déclarée : le client est prévenu et remboursé de cette journée.", "success");
+            setAssignedMissions(prev => Array.isArray(prev) ? prev.map(x => x.id === absencePour.id ? { ...x, jours_absents: [...(Array.isArray(x.jours_absents) ? x.jours_absents : []), { jour, par:"prestataire" }] } : x) : prev); }}
+        />
+      )}
       {remplacementPour && (
         <RemplacementModal
           missionId={remplacementPour}

@@ -341,6 +341,12 @@ L'écran d'interruption propose donc deux issues, la moins destructrice par déf
 Sur une prestation d'une seule date — de très loin le cas courant — les deux reviennent au
 même, et le choix n'est pas proposé.
 
+**`missions.jours_absents`** (jsonb, `NOT NULL DEFAULT '[]'`, migration
+`2026-12-23_missions_jours_absents.sql`, écrite par le serveur seulement) : les journées d'une
+série déclarées absentes, une entrée `{ jour, par, prix, frais, ajouts, le }` par journée. Voir
+§6 « Absence d'une journée ». Lue à part (`lireJoursAbsents()`, `api/_absences.js`) par les
+chemins de clôture, qui nomment leurs colonnes : avant la migration, elle donne une liste vide.
+
 **`missions.heures_perdues`** (numeric, `NOT NULL DEFAULT 0`, `CHECK >= 0`, non modifiable
 depuis le navigateur) porte les heures convenues comme non effectuées, **cumulées sur toute la
 prestation**. `montantsDeCloture()` (`api/_cloture.js`) les déduit de la part du prestataire —
@@ -4878,6 +4884,48 @@ critère utile serait « écriture d'argent ou de statut dont le résultat est j
    et aucune semaine n'est plus créée ni prélevée. Et après l'arrêt complet d'une série, la date de fin
    prévue reste en base : l'action `dispute` laissait contester jusqu'à cette date + 48 h, sur
    un argent déjà versé. La fenêtre se ferme maintenant au plus tard à `payout_due_at`.
+
+### Absence d'une journée sur une prestation de plusieurs jours
+
+**23/12/2026, demande d'Alexandre.** Une série ne vérifiait la présence du prestataire que le
+premier jour (`started_at`). Absent un autre jour, rien ne le constatait : la journée était
+facturée au client, versée au prestataire et portée sur la facture. Le prestataire ne pouvait pas
+la déclarer (« la série a commencé : écrivez à direction@alane.fr »), et le client n'avait que
+l'interruption, qui compte comme faites les heures écoulées depuis le début de la journée.
+
+**Action `declarer_absence`** (`api/missions.js`, règles et calculs dans `api/_absences.js`) :
+
+| Qui | Quelle journée | Où |
+|---|---|---|
+| Le prestataire | aujourd'hui ou une journée à venir | « 📅 Déclarer une absence » sur la carte de la prestation |
+| Le client | aujourd'hui seulement, passé le délai `seuilAbsenceMin()` (quart de la durée, 20 à 60 min) | « Le prestataire n'est pas venu aujourd'hui », dans le suivi |
+
+Toujours sur une série **démarrée** (`started_at`) de plusieurs jours, et jamais son **premier
+jour** : avant le début, le remplacement et l'annulation s'en chargent — et les annulations
+d'avant le début calculent leur remboursement sur le montant d'origine, une journée déjà rendue y
+serait rendue deux fois. Refusé aussi : une journée passée, déjà absente ou déjà écourtée.
+
+**Ce que fait une absence** : la journée est rendue au client — le prix de ses heures **et sa
+part des frais** (frais initiaux ÷ nombre de jours : l'absence n'est pas de son fait, comme
+l'annulation par le prestataire, CGPS art. 8.2), ainsi que les prestations supplémentaires
+prévues ce jour-là (réglées à part). Ses heures s'ajoutent à `heures_perdues`, que la clôture
+déduit du versement et la facture de son montant (« heures non effectuées ») ; les frais rendus
+diminuent `montant_total`, comme pour les heures ajoutées remboursées. Le compte tombe juste :
+rendu + versé + frais retenus = payé. La journée ne compte ni au quota du prestataire, ni au
+palier de cashback du client (`joursAuQuota()` dans les cinq chemins de clôture).
+
+**Garde contre le double remboursement** : l'écriture passe **avant** le remboursement, avec le
+filtre `jours_absents=not.cs.[{"jour":…}]` — la base refuse d'inscrire deux fois la même journée.
+Si le remboursement échoue, l'inscription est retirée. Clé d'idempotence Stripe
+`absence-{mission}-{jour}`.
+
+**L'interruption en tient compte** : une journée absente ne s'interrompt pas (409), et « arrêter
+toute la prestation » ne rend pas une seconde fois les journées à venir déjà absentes.
+
+Chacun est prévenu (notification et push). Le prestataire qui conteste un signalement du client
+écrit au support. **Pas encore** : le remplacement pour une seule journée.
+
+Tests : `src/tests/api/absences.test.js`, `src/tests/absence-ecrans.test.js`, `e2e/107`.
 
 ### « Clôturer » une demande ouverte : jamais si elle est payée
 

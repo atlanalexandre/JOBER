@@ -29,8 +29,9 @@ describe("quota mensuel", () => {
 
   it("la validation automatique compte au quota, comme celle du client", () => {
     const src = readFileSync(new URL("../../../api/cron-reset-monthly.js", import.meta.url), "utf8");
-    expect(src).toMatch(/autoValidated\+\+;[\s\S]{0,400}compterAuQuota\(m\.prestataire_id, nombreDeJours\(m\)/);
+    // Chaque journée, moins les journées déclarées absentes (23/12/2026).
+    expect(src).toMatch(/autoValidated\+\+;[\s\S]{0,500}compterAuQuota\(m\.prestataire_id, joursAuQuota\(\{ jours_absents: await lireJoursAbsents\(m\.id, SUPABASE_URL, headers, "cron\/validation automatique"\) \}, nombreDeJours\(m\)\)/);
     const missions = readFileSync(new URL("../../../api/missions.js", import.meta.url), "utf8");
-    expect(missions).toMatch(/compterAuQuota\(mission\.prestataire_id, missionDayCount/);
+    expect(missions).toMatch(/joursAuQuota\(\{ jours_absents: await lireJoursAbsents\(mission_id, SUPABASE_URL, headers, "complete"\) \}, missionDayCount\)[\s\S]*compterAuQuota\(mission\.prestataire_id, joursFaitsValides/);
   });
 });

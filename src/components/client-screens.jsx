@@ -17,7 +17,8 @@ import { activerNotifications, envoyerNotificationTest, etatNotifications, LIBEL
 import { choisirTheme, themeClairEnregistre } from "../lib/theme.js";
 import { useResponsive } from "../hooks/useResponsive.js";
 import { etatAccueil, debutMs } from "../lib/accueil.js";
-import { fenetreHeuresSupp, finPremierJourMs } from "../../api/_temps.js";
+import { fenetreHeuresSupp, finPremierJourMs, dateDuJourFr, debutPrestationMs } from "../../api/_temps.js";
+import { joursAbsents, seuilAbsenceMin } from "../../api/_absences.js";
 import { prixHeuresSupp, surPlusieursJours, porteeDemande } from "../../api/_heures_supp.js";
 import { libelleConstat } from "../../api/_localisation.js";
 import { joursCouverts, premiereIndisponibilite } from "../../api/_creneaux.js";
@@ -7461,6 +7462,63 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                     </button>
                   )}
                 </div>
+              </div>
+            );
+          })()}
+          {/* Série commencée : l'absence d'une journée (23/12/2026). Le client signale
+              le jour même que le prestataire n'est pas venu ; la journée lui est
+              rendue — prix et frais —, et n'est ni versée ni facturée. Le
+              prestataire, lui, déclare son absence depuis son espace. Règles :
+              api/_absences.js. */}
+          {selected.status === "assigned" && selected.started_at && joursCouverts(selected).length > 1 && (() => {
+            const jours = joursCouverts(selected);
+            const absents = joursAbsents(selected);
+            const aujourdHui = dateDuJourFr();
+            const debutDuJour = debutPrestationMs(aujourdHui, selected.heure_debut);
+            const seuil = seuilAbsenceMin(selected.hours);
+            const finDuJour = debutDuJour === null ? null : debutDuJour + Math.max(1, Number(selected.hours) || 1) * 3600000;
+            const peutSignaler = jours.includes(aujourdHui) && aujourdHui !== jours[0]
+              && !absents.some(e => e.jour === aujourdHui) && !selected.validation_prestataire
+              && debutDuJour !== null && Date.now() >= debutDuJour + seuil * 60000 && Date.now() < finDuJour;
+            if (!absents.length && !peutSignaler) return null;
+            const jourCourt = (j) => new Date(`${j}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday:"short", day:"numeric", month:"short", timeZone:"Europe/Paris" });
+            const signaler = async () => {
+              if (!await showConfirm("Signaler que le prestataire n'est pas venu aujourd'hui ? Cette journée vous sera remboursée, frais de service compris. Le prestataire en est prévenu.")) return;
+              try {
+                const { data: sd } = await supabase.auth.getSession();
+                const r = await fetch("/api/missions", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "Authorization": `Bearer ${sd?.session?.access_token || ""}` },
+                  body: JSON.stringify({ action: "declarer_absence", mission_id: selected.id, jour: aujourdHui }),
+                });
+                const j = await r.json().catch(() => ({}));
+                if (!r.ok) { showToast(j.error || "L'absence n'a pas pu être signalée.", "error"); return; }
+                showToast(`Absence enregistrée : ${formatMontant(j.rembourse)} vous seront remboursés.`, "success");
+                setSelected(s => s ? { ...s, jours_absents: [...(Array.isArray(s.jours_absents) ? s.jours_absents : []), { jour: aujourdHui, par: "client" }] } : s);
+              } catch (e) {
+                console.error("[absence] signalement impossible :", e?.message);
+                showToast("Envoi impossible — vérifiez votre connexion.", "error");
+              }
+            };
+            return (
+              <div style={{ background:"rgba(240,180,41,0.07)", border:"1px solid rgba(240,180,41,0.35)", borderRadius:14, padding:"14px 16px", marginTop:16, marginBottom:16 }}>
+                <div style={{ fontWeight:800, color:C.accentGold, fontSize:13.5, marginBottom:6 }}>📅 Journées de la prestation</div>
+                {absents.length > 0 && (
+                  <div style={{ color:C.textSub, fontSize:12.5, lineHeight:1.55, marginBottom: peutSignaler ? 10 : 0 }}>
+                    Journées non assurées, remboursées : {absents.map(e => jourCourt(e.jour)).join(", ")}.
+                  </div>
+                )}
+                {peutSignaler && (
+                  <>
+                    <div style={{ color:C.textSub, fontSize:12.5, lineHeight:1.55, marginBottom:10 }}>
+                      Votre prestataire n&apos;est pas venu aujourd&apos;hui ? Signalez-le : cette journée vous est remboursée, frais de service compris, et les autres journées sont maintenues.
+                    </div>
+                    <button onClick={signaler}
+                      style={{ width:"100%", padding:"11px", borderRadius:10, border:"1px solid rgba(240,180,41,0.5)", background:"rgba(240,180,41,0.1)", color:C.accentGold, fontWeight:700, fontSize:13, cursor:"pointer", fontFamily:"inherit" }}>
+                      Le prestataire n&apos;est pas venu aujourd&apos;hui
+                    </button>
+                  </>
+                )}
               </div>
             );
           })()}

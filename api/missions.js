@@ -72,6 +72,7 @@ import { prevenirNouvelleDemande } from "./_nouvelle_demande.js";
 import { noterPropositions } from "./_propositions.js";
 import { programmerOccurrenceSuivante } from "./_recurrence.js";
 import { ecrireVerifie, resumeErreur } from "./_ecriture.js";
+import { joursAbsents, estAbsent, joursAuQuota, montantsAbsence, refusAbsence, lireJoursAbsents } from "./_absences.js";
 import { joursCouverts, conflitDeCreneau, premierJourEnConflit, filtrePeriode } from "./_creneaux.js";
 import { rembourserAjoutsNonFaits, paiementsHeuresSupp } from "./_remboursement_bo.js";
 import { lirePosition, constatArrivee, libelleConstat } from "./_localisation.js";
@@ -2331,7 +2332,10 @@ export default async function handler(req, res) {
       // solde de secours plus bas repartirait de zéro (relecture du 21/11/2026).
       // Rien n'est crédité, c'est journalisé.
       const ficheCashbackLue = Boolean(profile);
-      const missionsThisMonth = (profile?.commandes_mois || 0) + missionDayCount;
+      // Journées réellement faites : les journées déclarées absentes ne comptent ni
+      // au palier de cashback du client, ni au quota du prestataire (23/12/2026).
+      const joursFaitsValides = joursAuQuota({ jours_absents: await lireJoursAbsents(mission_id, SUPABASE_URL, headers, "complete") }, missionDayCount);
+      const missionsThisMonth = (profile?.commandes_mois || 0) + joursFaitsValides;
 
       // Calcul du taux selon palier — lu depuis platform_settings pour rester synchronisé avec le BO
       let CASHBACK_TIERS = [
@@ -2569,7 +2573,7 @@ export default async function handler(req, res) {
       if (mission.prestataire_id) console.log(`[complete] versement programmé au ${new Date(echeanceVersement).toISOString()} — prestation ${mission_id}`);
 
       // Le quota du mois — partagé avec la validation automatique (cron).
-      if (mission.prestataire_id) await compterAuQuota(mission.prestataire_id, missionDayCount, SUPABASE_URL, headers, "complete");
+      if (mission.prestataire_id) await compterAuQuota(mission.prestataire_id, joursFaitsValides, SUPABASE_URL, headers, "complete");
 
       return res.status(200).json({ success: true, montantTotal: partPrestataire, totalClient, cashbackEarned, newBalance });
     }
@@ -4653,6 +4657,156 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true });
     }
 
+    // declarer_absence : une journée d'une série de plusieurs jours n'aura pas lieu
+    // (23/12/2026). Le prestataire la déclare à l'avance ou le jour même ; le
+    // client la signale le jour même, passé un délai. La journée est rendue au
+    // client — son prix et sa part des frais —, ni versée, ni facturée, ni
+    // comptée au quota. Règles et calculs : api/_absences.js.
+    if (action === "declarer_absence") {
+      const caller = await verifyUser(req, SUPABASE_URL, SERVICE_ROLE_KEY);
+      if (!caller) return res.status(401).json({ error: "Non authentifié" });
+      const { mission_id } = payload;
+      const jour = String(payload.jour || "").slice(0, 10);
+      if (!mission_id || !isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) return res.status(400).json({ error: "Journée invalide" });
+      const mRes = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=*`, { headers });
+      const mData = await mRes.json().catch(() => null);
+      if (!mRes.ok || !Array.isArray(mData)) {
+        console.error(`[declarer_absence] prestation ${mission_id} illisible (${mRes.status})`);
+        return res.status(502).json({ error: "La prestation n'a pas pu être lue. Réessayez." });
+      }
+      const mission = mData[0];
+      if (!mission) return res.status(404).json({ error: "Prestation introuvable" });
+      const role = caller.id === mission.client_id ? "client" : caller.id === mission.prestataire_id ? "prestataire" : null;
+      if (!role) return res.status(403).json({ error: "Non autorisé" });
+
+      const aujourdHui = dateDuJourFr();
+      const refus = refusAbsence(mission, {
+        role, jour, aujourdHui, joursDeLaSerie: joursCouverts(mission), maintenant: Date.now(),
+        debutDuJourMs: debutPrestationMs(jour, mission.heure_debut),
+        dejaEcourtee: String(mission.cancellation_reason || "").includes(`Journée du ${jour} écourtée`),
+      });
+      if (refus) return res.status(409).json({ error: refus });
+
+      const jours = nombreDeJours(mission);
+      const { heures, prix, frais } = montantsAbsence(mission, { jours, fraisRetenus: montantsDeCloture(mission).fraisService });
+      const ajouts = ajoutsNonFaits(mission, { aujourdHui: jour, heuresFaites: 0, heuresBase: heures, annulerReste: false, dejaEcourtee: false });
+      const cle = (process.env.STRIPE_SECRET_KEY || "").replace(/\s/g, "");
+      const parWallet = String(mission.stripe_payment_intent || "").startsWith("wallet_");
+      if ((prix + frais > 0 && !parWallet && mission.stripe_payment_intent && !cle) || (ajouts.valeur > 0 && !cle)) {
+        return res.status(500).json({ error: "Le remboursement est indisponible — l'absence n'a pas été enregistrée. Réessayez, ou contactez le support." });
+      }
+
+      // 1. L'écriture d'abord, gardée : la base refuse une journée déjà inscrite.
+      // Deux déclarations simultanées ne rendent donc jamais deux fois la même journée.
+      const brut = Array.isArray(mission.jours_absents) ? mission.jours_absents : [];
+      const entree = { jour, par: role, prix, frais, ajouts: ajouts.valeur, le: new Date().toISOString() };
+      const avant = {
+        jours_absents: brut,
+        heures_perdues: Number(mission.heures_perdues) || 0,
+        montant_total: Number(mission.montant_total) || 0,
+        ...(ajouts.valeur > 0 ? { ...cumulsAjouts(mission, detailAjouts(mission)), montant_heures_ajoutees: Number(mission.montant_heures_ajoutees) || 0 } : {}),
+      };
+      const apres = {
+        jours_absents: [...brut, entree],
+        heures_perdues: Math.round(((Number(mission.heures_perdues) || 0) + heures) * 100) / 100,
+        montant_total: Math.max(0, Math.round(((Number(mission.montant_total) || 0) - frais - ajouts.valeur) * 100) / 100),
+        ...(ajouts.valeur > 0 ? {
+          ...cumulsAjouts(mission, ajouts.detail),
+          montant_heures_ajoutees: Math.max(0, Math.round(((Number(mission.montant_heures_ajoutees) || 0) - ajouts.valeur) * 100) / 100),
+        } : {}),
+      };
+      const garde = `id=eq.${mission_id}&status=eq.assigned&jours_absents=not.cs.${encodeURIComponent(JSON.stringify([{ jour }]))}`;
+      const w = await fetch(`${SUPABASE_URL}/rest/v1/missions?${garde}`, {
+        method: "PATCH", headers: { ...headers, "Prefer": "return=representation" }, body: JSON.stringify(apres),
+      });
+      const wTexte = await w.text().catch(() => "");
+      if (!w.ok) {
+        console.error(`[declarer_absence] écriture refusée pour ${mission_id} ${jour} (${w.status}) : ${wTexte.slice(0, 300)}`);
+        if (/jours_absents/.test(wTexte)) {
+          return res.status(503).json({ error: "La déclaration d'absence n'est pas encore disponible. Écrivez à direction@alane.fr." });
+        }
+        return res.status(500).json({ error: "L'absence n'a pas pu être enregistrée. Réessayez." });
+      }
+      let ecrites = [];
+      try { ecrites = JSON.parse(wTexte); } catch { ecrites = []; /* corps vide : traité comme aucune ligne écrite */ }
+      if (!Array.isArray(ecrites) || !ecrites.length) {
+        return res.status(409).json({ error: "Cette journée est déjà déclarée absente, ou la prestation a changé entre-temps." });
+      }
+      const annulerEcriture = async (motif) => {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}`, {
+          method: "PATCH", headers: { ...headers, "Prefer": "return=minimal" }, body: JSON.stringify(avant),
+        }).catch(e => ({ ok: false, status: e.message }));
+        if (!r.ok) console.error(`[declarer_absence] ⚠️ ${mission_id} ${jour} : absence inscrite mais ${motif}, et l'inscription n'a pas pu être retirée (${r.status}) — À CORRIGER À LA MAIN.`);
+      };
+
+      // 2. Le remboursement de la journée : son prix et sa part des frais.
+      const aRendre = Math.round((prix + frais) * 100) / 100;
+      let rendu = 0;
+      if (aRendre > 0 && parWallet) {
+        try {
+          const profR = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${mission.client_id}&select=prepaid_balance`, { headers });
+          const profData = await profR.json().catch(() => null);
+          if (!profR.ok || !Array.isArray(profData) || !profData[0]) throw new Error(`solde illisible (${profR.status})`);
+          const nouveau = Math.round(((Number(profData[0].prepaid_balance) || 0) + aRendre) * 100) / 100;
+          await ecrireVerifie(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${mission.client_id}`, { prepaid_balance: nouveau }, headers, "declarer_absence/recrédit portefeuille");
+          rendu = aRendre;
+        } catch (e) {
+          console.error(`[declarer_absence] recrédit du portefeuille impossible pour ${mission_id} ${jour} :`, e.message);
+          await annulerEcriture("le portefeuille n'a pas été recrédité");
+          return res.status(500).json({ error: "Le remboursement a échoué — l'absence n'a pas été enregistrée. Réessayez." });
+        }
+      } else if (aRendre > 0 && mission.stripe_payment_intent) {
+        try {
+          const centimes = await plafonnerRemboursement(Math.round(aRendre * 100), mission, SUPABASE_URL, headers);
+          if (centimes > 0) {
+            const rf = await fetch("https://api.stripe.com/v1/refunds", {
+              method: "POST",
+              headers: { "Authorization": `Bearer ${cle}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `absence-${mission_id}-${jour}` },
+              body: new URLSearchParams({ payment_intent: mission.stripe_payment_intent, amount: String(centimes), reason: "requested_by_customer" }).toString(),
+            });
+            const rfData = await rf.json().catch(() => null);
+            if (!rfData?.id) throw new Error(JSON.stringify(rfData?.error || rfData || rf.status).slice(0, 200));
+            rendu = centimes / 100;
+          }
+        } catch (e) {
+          console.error(`[declarer_absence] remboursement Stripe refusé pour ${mission_id} ${jour} :`, e.message);
+          await annulerEcriture("le remboursement a échoué");
+          return res.status(500).json({ error: "Le remboursement a échoué — l'absence n'a pas été enregistrée. Réessayez, ou contactez le support." });
+        }
+      }
+
+      // 3. Les prestations supplémentaires prévues ce jour-là, réglées à part.
+      let ajoutsRendus = true;
+      if (ajouts.valeur > 0) {
+        const rA = await rembourserAjoutsNonFaits(ajouts.parPaiement, cle, `absence-${jour}`, "declarer_absence");
+        rendu = Math.round((rendu + (Number(rA.centimes) || 0) / 100) * 100) / 100;
+        if (!rA.ok) {
+          ajoutsRendus = false;
+          console.error(`[declarer_absence] ⚠️ prestations supplémentaires du ${jour} NON remboursées sur ${mission_id} (${ajouts.valeur.toFixed(2)} € dus) — absence enregistrée quand même. À FAIRE À LA MAIN.`);
+          await ticketHeuresAjoutees({ missionId: mission_id, evenement: `absence du ${jour}`, contexte: "declarer_absence",
+            parPaiement: ajouts.parPaiement || {}, centimesRendus: Number(rA.centimes) || 0, userId: mission.client_id,
+            explication: "Journée déclarée absente : la prestation supplémentaire prévue ce jour-là n'a pas pu être entièrement remboursée." },
+          SUPABASE_URL, headers);
+        }
+      }
+
+      // 4. Chacun est prévenu.
+      const jourFr = new Date(`${jour}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
+      const label = mission.titre || mission.metier || "votre prestation";
+      const montantTexte = euros(rendu || aRendre);
+      if (role === "prestataire") {
+        await notifier({ user_id: mission.client_id, type: "mission", title: "📅 Journée annulée par le prestataire",
+          body: `Votre prestataire ne pourra pas assurer la journée du ${jourFr} (« ${label} »). Elle vous est remboursée : ${montantTexte}. Les autres journées sont maintenues.` },
+          SUPABASE_URL, headers).catch(e => console.error("[declarer_absence] avis au client non envoyé :", e?.message));
+      } else {
+        await notifier({ user_id: mission.prestataire_id, type: "mission", title: "📅 Absence signalée par le client",
+          body: `Le client a signalé votre absence le ${jourFr} (« ${label} ») : cette journée ne vous sera pas versée. Si vous étiez présent, écrivez à direction@alane.fr.` },
+          SUPABASE_URL, headers).catch(e => console.error("[declarer_absence] avis au prestataire non envoyé :", e?.message));
+      }
+      return res.status(200).json({ ok: true, jour, rembourse: rendu || aRendre, prix, frais, ajouts: ajouts.valeur, ajouts_rendus: ajoutsRendus });
+    }
+
     if (action === "cancel_in_progress") {
       const caller = await verifyUser(req, SUPABASE_URL, SERVICE_ROLE_KEY);
       if (!caller) return res.status(401).json({ error: "Non authentifié" });
@@ -4719,6 +4873,13 @@ export default async function handler(req, res) {
       // ajoutait de nouveau ses heures à `heures_perdues`, que le prestataire
       // perdait à la clôture. Le motif écrit lors du premier appel en fait foi.
       const dejaEcourtee = String(mission.cancellation_reason || "").includes(`Journée du ${aujourdHui} écourtée`);
+      // Journées déclarées absentes (23/12/2026) : déjà rendues au client. Celle
+      // d'aujourd'hui ne s'interrompt pas, et celles à venir ne se rendent pas deux
+      // fois quand le client arrête la série.
+      const absents = joursAbsents({ jours_absents: await lireJoursAbsents(mission_id, SUPABASE_URL, headers, "cancel_in_progress") }).map(e => e.jour);
+      const absentAujourdHui = absents.includes(aujourdHui);
+      const absentsAVenir = absents.filter(j => j > aujourdHui).length;
+      const absentsJusquAujourdHui = absents.filter(j => j <= aujourdHui).length;
       const debutDuJour = debutPrestationMs(aujourdHui, mission.heure_debut);
       // Un démarrage en retard ne compte pas le retard comme du travail fait,
       // quand il est déjà réglé ailleurs : décalage accepté (fin repoussée) ou
@@ -4734,7 +4895,7 @@ export default async function handler(req, res) {
       const ajoutDuJour = detailAjouts(mission).filter(l => l.jour === aujourdHui).reduce((t, l) => t + l.heures, 0);
       const heuresDuJour = Math.min(Math.ceil(elapsedHours), totalHours + ajoutDuJour);
       // Déjà écourtée : ses heures non faites sont déjà comptées.
-      const heuresPerduesDuJour = dejaEcourtee ? 0 : Math.max(0, totalHours - heuresDuJour);
+      const heuresPerduesDuJour = (dejaEcourtee || absentAujourdHui) ? 0 : Math.max(0, totalHours - heuresDuJour);
 
       // Journées ANTÉRIEURES à aujourd'hui, donc entièrement accomplies. Une
       // prestation d'une seule date n'en compte aucune.
@@ -4753,7 +4914,7 @@ export default async function handler(req, res) {
 
       // Heures dues pour tout ce qui a été fait : les journées complètes
       // derrière nous, plus celles d'aujourd'hui.
-      const billedHours = joursEcoules * totalHours + heuresDuJour;
+      const billedHours = Math.max(0, joursEcoules - absents.filter(j => j < aujourdHui).length) * totalHours + (absentAujourdHui ? 0 : heuresDuJour);
 
       // Le client choisit ce qu'il advient des journées suivantes. Par défaut
       // on n'arrête QUE la journée en cours : arrêter l'après-midi du mercredi
@@ -4771,7 +4932,12 @@ export default async function handler(req, res) {
       // jours qu'il ne ferait pas. Masqué tant que l'interruption d'une série
       // échouait toujours (date illisible, corrigée le 01/10/2026) ; relecture
       // du 02/10/2026.
-      const joursRestants = annulerReste ? Math.max(0, joursPrestation - joursEcoules - 1) : 0;
+      if (absentAujourdHui && !annulerReste) {
+        return res.status(409).json({ error: "Cette journée est déclarée absente : elle vous a déjà été remboursée." });
+      }
+      const joursRestantsBruts = annulerReste ? Math.max(0, joursPrestation - joursEcoules - 1) : 0;
+      // Les journées à venir déjà déclarées absentes sont déjà rendues (23/12/2026).
+      const joursRestants = Math.max(0, joursRestantsBruts - (annulerReste ? absentsAVenir : 0));
 
       const originalMontant = Number(mission.montant_total) || 0;
 
@@ -5033,7 +5199,7 @@ export default async function handler(req, res) {
       // jour, pas les journées annulées. Elle quittait les « en cours » sans y
       // être ajoutée : la place se libérait (relecture du 15/10/2026, `e2e/96`).
       if (annulerReste && proratedAmount > 0 && mission.prestataire_id) {
-        await compterAuQuota(mission.prestataire_id, Math.max(1, joursPrestation - joursRestants), SUPABASE_URL, headers, "cancel_in_progress");
+        await compterAuQuota(mission.prestataire_id, Math.max(1, joursPrestation - joursRestantsBruts - absentsJusquAujourdHui), SUPABASE_URL, headers, "cancel_in_progress");
       }
 
       // Décalage jamais arbitré, prestation arrêtée : elle se clôt ICI, et la
@@ -6196,6 +6362,24 @@ export default async function handler(req, res) {
         fetch(`${SUPABASE_URL}/rest/v1/missions?prestataire_id=eq.${caller.id}&status=eq.assigned&select=id,sector,metier,date,date_debut,date_fin,heure_debut,hours,actual_hours,tarif_horaire,client_id,titre,ville,adresse,description,validation_prestataire,status,arrived_at,started_at,extra_hours_requested,extra_hours_status,extra_hours_tarif,extra_hours_appliquees,extra_hours_portee,extra_hours_jours,montant_heures_ajoutees,heures_ajoutees_dernier_jour,delay_status,arrival_delay_minutes&order=created_at.desc`, { headers }),
       ]);
       const [pending, assigned] = await Promise.all([r1.json(), r2.json()]);
+      // Journées absentes des séries en cours (23/12/2026), lues à part : la liste
+      // ci-dessus nomme ses colonnes, et une colonne absente (migration non passée)
+      // ferait échouer toute la lecture.
+      if (Array.isArray(assigned) && assigned.length) {
+        try {
+          const ra = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=in.(${assigned.map(m => m.id).join(",")})&select=id,jours_absents`, { headers });
+          const da = ra.ok ? await ra.json().catch(() => null) : null;
+          if (Array.isArray(da)) {
+            const parId = Object.fromEntries(da.map(l => [l.id, Array.isArray(l.jours_absents) ? l.jours_absents : []]));
+            for (const m of assigned) m.jours_absents = parId[m.id] || [];
+          } else if (!ra.ok) {
+            const t = await ra.text().catch(() => "");
+            if (!/jours_absents/.test(t)) console.error(`[my_missions] journées absentes illisibles (${ra.status})`);
+          }
+        } catch (e) {
+          console.error("[my_missions] journées absentes illisibles :", e.message);
+        }
+      }
       const pendingList = Array.isArray(pending) ? pending : [];
       const nowIso = new Date().toISOString();
       const expired = pendingList.filter(m => m.acceptance_deadline && m.acceptance_deadline < nowIso);
