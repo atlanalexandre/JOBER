@@ -40,7 +40,10 @@ describe("réglages du client : l'adresse vient du profil", () => {
   it("lue dans profiles, que lit la facture, et non seulement dans user_metadata (22/12/2026)", () => {
     const src = readFileSync(new URL("../components/client-screens.jsx", import.meta.url), "utf8");
     expect(src).toMatch(/select\("prenom,nom,rib,adresse,code_postal,ville"\)/);
-    expect(src).toMatch(/setCpAdresse\(p\.adresse\|\|""\)/);
+    // Champ par champ : un champ vide du profil ne vide pas celui lu dans le compte (23/12/2026).
+    expect(src).toMatch(/if\(p\.adresse\) setCpAdresse\(p\.adresse\);/);
+    expect(src).toMatch(/if\(p\.code_postal\) setCpCodePostal\(p\.code_postal\);/);
+    expect(src).not.toMatch(/setCpAdresse\(p\.adresse\|\|""\)/);
   });
 });
 
