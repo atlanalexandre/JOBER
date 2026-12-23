@@ -390,9 +390,12 @@ export function SettingsScreen({ role, onNavigate, onBack, onLogout }) {
             // Sans condition de rôle : à un rechargement direct de /settings, l'écran
             // se monte avant que le rôle soit connu. Ces champs n'apparaissent et ne
             // s'enregistrent que dans le bloc client.
-            if(p.adresse || p.code_postal || p.ville){
-              setCpAdresse(p.adresse||""); setCpCodePostal(p.code_postal||""); setCpVille(p.ville||"");
-            }
+            // Champ par champ : un profil qui n'a qu'une ville ou un code postal ne doit
+            // pas vider la rue lue dans user_metadata — l'enregistrement suivant
+            // l'aurait effacée partout (relecture du 23/12/2026).
+            if(p.adresse) setCpAdresse(p.adresse);
+            if(p.code_postal) setCpCodePostal(p.code_postal);
+            if(p.ville) setCpVille(p.ville);
           }
         });
       setEditTelephone(m.telephone||"");

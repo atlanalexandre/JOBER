@@ -85,3 +85,23 @@ test("réglages : l'adresse affichée et réenregistrée est celle du profil, m�
   const [p] = await sql(`select adresse, code_postal, ville from profiles where id = '${c.id}'`);
   expect(p, "l'enregistrement des réglages n'efface plus l'adresse").toEqual({ adresse: "8 rue Haute", code_postal: "75003", ville: "Paris" });
 });
+
+test("réglages : un profil sans rue ne vide pas la rue gardée dans le compte (23/12/2026)", async ({ page }) => {
+  const c = await client();
+  // Le compte garde la rue (10 rue de Rivoli, posée par la fabrique) ; le profil n'a que la ville.
+  await sql(`update profiles set adresse = null, code_postal = '75004', ville = 'Paris' where id = '${c.id}'`);
+  await sansTutoriel(page, c);
+  await connexion(page, { email: c.email });
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
+  await page.goto("/settings");
+  const bloc = page.getByText("Mon profil client", { exact: true }).locator("xpath=..");
+  await expect(bloc).toBeVisible({ timeout: 20_000 });
+  await bloc.getByRole("button", { name: "✏️ Modifier" }).click();
+  await page.waitForTimeout(3000);
+  await expect(page.getByPlaceholder("12 rue de la Paix").first()).toHaveValue("10 rue de Rivoli");
+  await page.getByPlaceholder("12 rue de la Paix").first().locator("xpath=ancestor::div[.//button[contains(., 'Enregistrer')]][1]").getByRole("button", { name: /Enregistrer/ }).last().click();
+  await page.waitForTimeout(3000);
+  const [p] = await sql(`select adresse, code_postal, ville from profiles where id = '${c.id}'`);
+  expect(p, "la rue est enregistrée, pas effacée").toEqual({ adresse: "10 rue de Rivoli", code_postal: "75004", ville: "Paris" });
+});
+

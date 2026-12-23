@@ -2334,6 +2334,8 @@ pré-remplir) ; « Plus tard » la masque jusqu'à la prochaine ouverture de l'a
 L'écran des réglages du client lit lui aussi l'adresse dans `profiles` (22/12/2026) : il ne la
 lisait que dans `user_metadata`, et son enregistrement effaçait du profil une adresse que la
 carte y avait mise sans réussir à la copier dans le compte (`e2e/105`).
+Il la lit **champ par champ** (23/12/2026) : un profil qui n'a qu'une ville ou un code postal ne
+vide plus la rue lue dans le compte, que l'enregistrement suivant aurait effacée partout.
 
 **« Comment avez-vous connu ALANE ? »** (01/10/2026). Question **facultative**, posée à la
 dernière étape des deux inscriptions, client et prestataire. La propreté dominait les
