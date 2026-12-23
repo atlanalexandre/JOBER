@@ -32,6 +32,7 @@ import { rafraichirStatutCompte } from "./_connect.js";
 import { appliquerGarantie, estDebutDeMois, noterReleves } from "./_garantie.js";
 import { recompenserInvitations } from "./_invitation.js";
 import { relancerReferences } from "./_references.js";
+import { relancerLitiges } from "./_litiges.js";
 import { arriveeSignaleeATemps } from "./_annulation.js";
 
 /**
@@ -2195,6 +2196,9 @@ export default async function handler(req, res) {
       await balayerModeration();
       await releverGarantie();
       await relancerLesReferences();
+      // Litiges sans décision depuis plus de 48 h : relance quotidienne à
+      // l'administration (api/_litiges.js, 23/12/2026). Indépendante des documents.
+      await relancerLitiges({ supabaseUrl: SUPABASE_URL, headers });
 
       return res.status(200).json({ success: true, datees: docs.length, prevenus, suspendus });
     } catch (e) {
@@ -2202,6 +2206,9 @@ export default async function handler(req, res) {
       await balayerModeration();
       await releverGarantie();
       await relancerLesReferences();
+      // Litiges sans décision depuis plus de 48 h : relance quotidienne à
+      // l'administration (api/_litiges.js, 23/12/2026). Indépendante des documents.
+      await relancerLitiges({ supabaseUrl: SUPABASE_URL, headers });
       return res.status(500).json({ error: "Balayage des documents interrompu" });
     }
   }
