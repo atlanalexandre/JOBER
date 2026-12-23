@@ -99,3 +99,13 @@ describe("periodePrestation (liste du back-office)", () => {
     expect(periodePrestation({})).toBe("—");
   });
 });
+
+// Revue du 23/12/2026 : « À valider » dès le deuxième jour d'une série.
+describe("série en cours", () => {
+  it("reste « Confirmée » tant que le dernier jour n'est pas fini, même démarrée le premier", () => {
+    const serie = { status: "assigned", date: "2026-12-22", date_debut: "2026-12-22T00:00:00+00:00", date_fin: "2026-12-27 00:00:00+00",
+      heure_debut: "08:00", hours: 6, started_at: "2026-12-22T07:00:00Z" };
+    expect(libelleStatut(serie, Date.parse("2026-12-23T12:00:00Z"))).toBe("Confirmée");
+    expect(libelleStatut(serie, Date.parse("2026-12-28T12:00:00Z"))).toBe("À valider");
+  });
+});

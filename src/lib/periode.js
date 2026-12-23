@@ -8,9 +8,14 @@
 
 const jourSeul = (v) => String(v || "").slice(0, 10);
 
+// Le premier jour : `date` d'abord, comme `periodePrestation()` de
+// `src/lib/statuts.js` (le back-office, en dates complètes) — c'est le jour que
+// déplace « Modifier » du back-office.
+const premierJour = (m) => jourSeul(m?.date || m?.date_debut);
+
 /** Le dernier jour d'une prestation de plusieurs jours, ou null. */
 export function dernierJour(m) {
-  const debut = jourSeul(m?.date_debut || m?.date);
+  const debut = premierJour(m);
   const fin = jourSeul(m?.date_fin);
   return debut && fin && fin > debut ? fin : null;
 }
@@ -29,5 +34,5 @@ export function jourCourt(j) {
 export function libellePeriode(m, formatJour = (j) => j) {
   const fin = dernierJour(m);
   if (!fin) return formatJour(m?.date || jourSeul(m?.date_debut));
-  return `du ${jourCourt(m?.date_debut || m?.date)} au ${jourCourt(fin)}`;
+  return `du ${jourCourt(premierJour(m))} au ${jourCourt(fin)}`;
 }
