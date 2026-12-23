@@ -8615,7 +8615,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
 
           // Ligne info condensée : "3 juil. · 08:00–09:00 · Paris"
           const infoParts = [
-            m.date ? fmtDate(m.date) : null,
+            (m.date || m.date_debut) ? libellePeriode(m, fmtDate) : null,
             heureDebut && heureFin ? `${heureDebut}–${heureFin}` : heureDebut || (m.hours ? `${m.hours}h` : null),
             m.ville || null,
           ].filter(Boolean);

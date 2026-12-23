@@ -24,5 +24,6 @@ describe("période d'une prestation", () => {
     expect(presta.match(/📅 \{libellePeriode\(m\)\}/g)).toHaveLength(5);
     expect(client).toContain("📅 {libellePeriode(selected, formatDateFr)}");
     expect(client).toContain("{libellePeriode(m, fmtDate)}");
+    expect(client).toContain("(m.date || m.date_debut) ? libellePeriode(m, fmtDate) : null");
   });
 });
