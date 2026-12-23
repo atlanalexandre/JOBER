@@ -3198,7 +3198,14 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
               : 0;
 
             const isStarted = debutReel > 0 && debutReel < renderNow;
-            const isPast    = finReelle > 0 && finReelle < renderNow;
+            // Série de plusieurs jours : elle finit le DERNIER jour (`finPrestationMs`,
+            // la règle du serveur). La carte comptait la fin depuis le démarrage, donc
+            // celle du premier jour : dès son soir, elle annonçait « Prestation
+            // terminée — pensez à valider ! », et le bouton « Valider » échouait —
+            // le serveur refuse, à raison, une série pas finie (capture du 23/12/2026).
+            const serie = joursCouverts(m).length > 1;
+            const finSerie = serie ? finPrestationMs({ ...m, started_at: null, actual_hours: null }) : null;
+            const isPast    = serie ? (!!finSerie && finSerie < renderNow) : (finReelle > 0 && finReelle < renderNow);
             // Retard : l'heure de début est passée et rien n'a été pointé. Compté
             // dès le début prévu, et non à la fin : sur une prestation d'une heure,
             // attendre la fin prévue pour alerter revient à alerter trop tard.
@@ -3364,7 +3371,19 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                   <span style={{ background:`${badgeColor}20`, border:`1px solid ${badgeColor}44`, borderRadius:20, padding:"3px 9px", color:badgeColor, fontSize:10, fontWeight:700, flexShrink:0 }}>{badgeLabel}</span>
                 </div>
                 {/* Timer / Checkin / Start */}
-                {startedAtMap[m.id] ? (
+                {startedAtMap[m.id] && serie ? (
+                    // Une série n'a pas de minuteur unique : celui du premier jour
+                    // affichait « Temps écoulé — durée totale » dès le lendemain.
+                    (() => {
+                      const jours = joursCouverts(m);
+                      const rang = jours.indexOf(dateDuJourFr()) + 1;
+                      return (
+                        <div style={{ background:`${C.success}10`, border:`1px solid ${C.success}30`, borderRadius:10, padding:"10px 12px", marginBottom:10, color:isPast ? C.accentGold : C.success, fontWeight:700, fontSize:12 }}>
+                          {isPast ? "✓ Série terminée" : rang > 0 ? `🚀 Série en cours — jour ${rang} sur ${jours.length}` : `🚀 Série en cours — ${jours.length} jours`}
+                        </div>
+                      );
+                    })()
+                  ) : startedAtMap[m.id] ? (
                     <ElapsedTimer
                       key={`${m.id}-${m.hours ?? 1}`}
                       startedAt={startedAtMap[m.id]}

@@ -4927,6 +4927,13 @@ Chacun est prévenu (notification et push). Le prestataire qui conteste un signa
 
 Tests : `src/tests/api/absences.test.js`, `src/tests/absence-ecrans.test.js`, `e2e/107`.
 
+**La carte du prestataire suit la fin de la série** (23/12/2026). Elle comptait la fin depuis le
+démarrage, donc celle du premier jour : dès son soir, elle annonçait « Prestation terminée —
+pensez à valider ! » et proposait « Valider », que le serveur refusait (il juge, lui, sur la fin
+du dernier jour, `finPrestationMs`). Sur une série, la carte prend désormais cette même fin, et le
+minuteur du premier jour cède la place à « Série en cours — jour N sur M »
+(`src/tests/serie-fin-carte.test.js`).
+
 ### « Clôturer » une demande ouverte : jamais si elle est payée
 
 **Corrigé le 01/10/2026** (audit « prestations », `e2e/45`). Une prestation affectée par la
