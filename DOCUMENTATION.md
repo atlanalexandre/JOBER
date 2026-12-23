@@ -1792,7 +1792,7 @@ où la facture existe juridiquement. Les affichages suivants relisent cet instan
 déclencheurs interdisent en base toute modification et toute suppression : une erreur se
 corrige par un avoir, pas par une réécriture.
 
-**Avoirs** (`api/_avoirs.js`, revue du 23/12/2026). Rien n'émettait l'avoir annoncé : un client
+**Avoirs** (`api/_avoirs.js`, revue du 23/12/2026). Les CGPS (art. 6.3, version du 23/12/2026) précisent que le mandat de facturation couvre les avoirs ; l'écran d'acceptation du mandat le dit aussi. Rien n'émettait l'avoir annoncé : un client
 remboursé après avoir téléchargé sa facture la gardait valable pour le montant entier. Désormais :
 
 - un avoir est dû quand une prestation **numérotée** est remboursée — `closed` ou `cancelled`
@@ -4929,6 +4929,10 @@ critère utile serait « écriture d'argent ou de statut dont le résultat est j
 
 ### Absence d'une journée sur une prestation de plusieurs jours
 
+Règle écrite dans les CGPS (art. 8.2, version du 23/12/2026) : la journée non assurée est remboursée
+au client, frais de service correspondants compris ; les autres journées sont maintenues. À l'écran,
+on « signale une journée non assurée », jamais une « absence » (`src/tests/vocabulaire-salariat.test.js`).
+
 **23/12/2026, demande d'Alexandre.** Une série ne vérifiait la présence du prestataire que le
 premier jour (`started_at`). Absent un autre jour, rien ne le constatait : la journée était
 facturée au client, versée au prestataire et portée sur la facture. Le prestataire ne pouvait pas
@@ -4939,7 +4943,7 @@ l'interruption, qui compte comme faites les heures écoulées depuis le début d
 
 | Qui | Quelle journée | Où |
 |---|---|---|
-| Le prestataire | aujourd'hui ou une journée à venir | « 📅 Déclarer une absence » sur la carte de la prestation |
+| Le prestataire | aujourd'hui ou une journée à venir | « 📅 Signaler une journée non assurée » sur la carte de la prestation (libellé « Déclarer une absence » jusqu'au 23/12/2026 : « traiter les absences » d'un prestataire est un indice de salariat cité par les CGPS art. 10B) |
 | Le client | aujourd'hui seulement, passé le délai `seuilAbsenceMin()` (quart de la durée, 20 à 60 min) | « Le prestataire n'est pas venu aujourd'hui », dans le suivi |
 
 Toujours sur une série **démarrée** (`started_at`) de plusieurs jours, et jamais son **premier

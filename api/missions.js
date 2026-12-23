@@ -4730,7 +4730,7 @@ export default async function handler(req, res) {
       const cle = (process.env.STRIPE_SECRET_KEY || "").replace(/\s/g, "");
       const parWallet = String(mission.stripe_payment_intent || "").startsWith("wallet_");
       if ((prix + frais > 0 && !parWallet && mission.stripe_payment_intent && !cle) || (ajouts.valeur > 0 && !cle)) {
-        return res.status(500).json({ error: "Le remboursement est indisponible — l'absence n'a pas été enregistrée. Réessayez, ou contactez le support." });
+        return res.status(500).json({ error: "Le remboursement est indisponible — la journée n'a pas été enregistrée. Réessayez, ou contactez le support." });
       }
 
       // 1. L'écriture d'abord, gardée : la base refuse une journée déjà inscrite.
@@ -4760,14 +4760,14 @@ export default async function handler(req, res) {
       if (!w.ok) {
         console.error(`[declarer_absence] écriture refusée pour ${mission_id} ${jour} (${w.status}) : ${wTexte.slice(0, 300)}`);
         if (/jours_absents/.test(wTexte)) {
-          return res.status(503).json({ error: "La déclaration d'absence n'est pas encore disponible. Écrivez à direction@alane.fr." });
+          return res.status(503).json({ error: "Le signalement d'une journée non assurée n'est pas encore disponible. Écrivez à direction@alane.fr." });
         }
-        return res.status(500).json({ error: "L'absence n'a pas pu être enregistrée. Réessayez." });
+        return res.status(500).json({ error: "La journée n'a pas pu être enregistrée. Réessayez." });
       }
       let ecrites = [];
       try { ecrites = JSON.parse(wTexte); } catch { ecrites = []; /* corps vide : traité comme aucune ligne écrite */ }
       if (!Array.isArray(ecrites) || !ecrites.length) {
-        return res.status(409).json({ error: "Cette journée est déjà déclarée absente, ou la prestation a changé entre-temps." });
+        return res.status(409).json({ error: "Cette journée est déjà signalée comme non assurée, ou la prestation a changé entre-temps." });
       }
       const annulerEcriture = async (motif) => {
         const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}`, {
@@ -4790,7 +4790,7 @@ export default async function handler(req, res) {
         } catch (e) {
           console.error(`[declarer_absence] recrédit du portefeuille impossible pour ${mission_id} ${jour} :`, e.message);
           await annulerEcriture("le portefeuille n'a pas été recrédité");
-          return res.status(500).json({ error: "Le remboursement a échoué — l'absence n'a pas été enregistrée. Réessayez." });
+          return res.status(500).json({ error: "Le remboursement a échoué — la journée n'a pas été enregistrée. Réessayez." });
         }
       } else if (aRendre > 0 && mission.stripe_payment_intent) {
         try {
@@ -4808,7 +4808,7 @@ export default async function handler(req, res) {
         } catch (e) {
           console.error(`[declarer_absence] remboursement Stripe refusé pour ${mission_id} ${jour} :`, e.message);
           await annulerEcriture("le remboursement a échoué");
-          return res.status(500).json({ error: "Le remboursement a échoué — l'absence n'a pas été enregistrée. Réessayez, ou contactez le support." });
+          return res.status(500).json({ error: "Le remboursement a échoué — la journée n'a pas été enregistrée. Réessayez, ou contactez le support." });
         }
       }
 
@@ -4822,7 +4822,7 @@ export default async function handler(req, res) {
           console.error(`[declarer_absence] ⚠️ prestations supplémentaires du ${jour} NON remboursées sur ${mission_id} (${ajouts.valeur.toFixed(2)} € dus) — absence enregistrée quand même. À FAIRE À LA MAIN.`);
           await ticketHeuresAjoutees({ missionId: mission_id, evenement: `absence du ${jour}`, contexte: "declarer_absence",
             parPaiement: ajouts.parPaiement || {}, centimesRendus: Number(rA.centimes) || 0, userId: mission.client_id,
-            explication: "Journée déclarée absente : la prestation supplémentaire prévue ce jour-là n'a pas pu être entièrement remboursée." },
+            explication: "Journée non assurée : la prestation supplémentaire prévue ce jour-là n'a pas pu être entièrement remboursée." },
           SUPABASE_URL, headers);
         }
       }
@@ -4836,8 +4836,8 @@ export default async function handler(req, res) {
           body: `Votre prestataire ne pourra pas assurer la journée du ${jourFr} (« ${label} »). Elle vous est remboursée : ${montantTexte}. Les autres journées sont maintenues.` },
           SUPABASE_URL, headers).catch(e => console.error("[declarer_absence] avis au client non envoyé :", e?.message));
       } else {
-        await notifier({ user_id: mission.prestataire_id, type: "mission", title: "📅 Absence signalée par le client",
-          body: `Le client a signalé votre absence le ${jourFr} (« ${label} ») : cette journée ne vous sera pas versée. Si vous étiez présent, écrivez à direction@alane.fr.` },
+        await notifier({ user_id: mission.prestataire_id, type: "mission", title: "📅 Journée signalée par le client",
+          body: `Le client a signalé que la journée du ${jourFr} (« ${label} ») n'a pas été assurée : elle ne vous sera pas versée. Si vous êtes intervenu, écrivez à direction@alane.fr.` },
           SUPABASE_URL, headers).catch(e => console.error("[declarer_absence] avis au prestataire non envoyé :", e?.message));
       }
       return res.status(200).json({ ok: true, jour, rembourse: rendu || aRendre, prix, frais, ajouts: ajouts.valeur, ajouts_rendus: ajoutsRendus });
@@ -4969,7 +4969,7 @@ export default async function handler(req, res) {
       // échouait toujours (date illisible, corrigée le 01/10/2026) ; relecture
       // du 02/10/2026.
       if (absentAujourdHui && !annulerReste) {
-        return res.status(409).json({ error: "Cette journée est déclarée absente : elle vous a déjà été remboursée." });
+        return res.status(409).json({ error: "Cette journée est signalée comme non assurée : elle vous a déjà été remboursée." });
       }
       const joursRestantsBruts = annulerReste ? Math.max(0, joursPrestation - joursEcoules - 1) : 0;
       // Les journées à venir déjà déclarées absentes sont déjà rendues (23/12/2026).

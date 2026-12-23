@@ -239,7 +239,7 @@ function AbsenceModal({ mission, onClose, onDeclaree }) {
   const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const declarer = async () => {
     if (!choisi || envoi) return;
-    if (!await showConfirm(`Déclarer votre absence le ${jourFr(choisi)} ? Cette journée sera remboursée au client et ne vous sera pas versée.`)) return;
+    if (!await showConfirm(`Signaler que vous n'assurerez pas la journée du ${jourFr(choisi)} ? Cette journée sera remboursée au client et ne vous sera pas versée.`)) return;
     setEnvoi(true);
     try {
       const { data: sd } = await supabase.auth.getSession();
@@ -249,7 +249,7 @@ function AbsenceModal({ mission, onClose, onDeclaree }) {
         body: JSON.stringify({ action: "declarer_absence", mission_id: mission.id, jour: choisi }),
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { showToast(j.error || "L'absence n'a pas pu être déclarée.", "error"); setEnvoi(false); return; }
+      if (!r.ok) { showToast(j.error || "La journée n'a pas pu être signalée.", "error"); setEnvoi(false); return; }
       onDeclaree(choisi);
     } catch (e) {
       console.error("[absence] déclaration impossible :", e?.message);
@@ -261,11 +261,11 @@ function AbsenceModal({ mission, onClose, onDeclaree }) {
     <div style={{ position:"fixed", overflowY:"auto", inset:0, background:"rgba(0,0,0,0.85)", zIndex:9999, display:"flex", alignItems:"safe center", justifyContent:"safe center" }}>
       <div style={{ background:"#0D1B3E", borderRadius:20, padding:24, margin:20, maxWidth:480, width:"100%" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
-          <h3 style={{ color:C.violet, fontSize:16, fontWeight:800, margin:0, fontFamily:font.display }}>Déclarer une absence</h3>
+          <h3 style={{ color:C.violet, fontSize:16, fontWeight:800, margin:0, fontFamily:font.display }}>Signaler une journée non assurée</h3>
           <button onClick={onClose} style={{ background:"transparent", border:"none", color:C.textSub, cursor:"pointer", fontSize:20, lineHeight:1, padding:"0 4px" }}>×</button>
         </div>
         <div style={{ color:C.textSub, fontSize:12, lineHeight:1.6, marginBottom:14 }}>
-          Vous ne pourrez pas assurer une journée de cette prestation ? Déclarez-la le plus tôt possible :
+          Vous ne pourrez pas assurer une journée de cette prestation ? Signalez-la dès que possible :
           le client est prévenu et cette journée lui est remboursée. Elle ne vous est pas versée et ne compte pas
           dans votre quota. Les autres journées sont maintenues.
         </div>
@@ -284,7 +284,7 @@ function AbsenceModal({ mission, onClose, onDeclaree }) {
         )}
         <button onClick={declarer} disabled={!choisi || envoi}
           style={{ width:"100%", padding:"12px", borderRadius:10, border:"none", background: choisi && !envoi ? C.violet : "rgba(255,255,255,0.1)", color:"#fff", fontWeight:800, fontSize:13, cursor: choisi && !envoi ? "pointer" : "default", fontFamily:"inherit" }}>
-          {envoi ? "Envoi…" : "Déclarer mon absence"}
+          {envoi ? "Envoi…" : "Confirmer"}
         </button>
       </div>
     </div>
@@ -3642,7 +3642,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                       )}
                       <button onClick={()=>setAbsencePour(m)}
                         style={{ width:"100%", marginTop:8, padding:"10px", borderRadius:10, border:"1px solid rgba(240,180,41,0.4)", background:"rgba(240,180,41,0.08)", color:C.accentGold, fontWeight:700, fontSize:12, cursor:"pointer", fontFamily:"inherit" }}>
-                        📅 Déclarer une absence
+                        📅 Signaler une journée non assurée
                       </button>
                     </>
                   )}
@@ -5315,6 +5315,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
                   archivées, utilisables pour votre comptabilité et vos déclarations. La loi exige pour cela votre
                   accord préalable et écrit (article 289 du Code général des impôts).
                   <br /><br />
+                  Le mandat couvre aussi les avoirs : si une prestation facturée est remboursée, un avoir corrige la facture.
                   Vous restez l'émetteur de vos factures et pouvez contester chacune d'elles depuis votre historique.
                   Tant que vous n'avez pas accepté, vous recevez une simple attestation de prestation, sans numéro —
                   et c'est à vous d'établir vos factures.

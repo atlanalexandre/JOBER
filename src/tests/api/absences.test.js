@@ -66,13 +66,13 @@ describe("qui peut déclarer quelle journée", () => {
   it("une série pas encore commencée, une seule journée, une journée déjà rendue ou écourtée : refusé", () => {
     expect(refusAbsence(serie({ started_at: null }), { ...base, role: "prestataire", jour: "2026-12-31" })).toMatch(/pas encore commencé/);
     expect(refusAbsence(serie(), { ...base, role: "prestataire", jour: "2026-12-28", joursDeLaSerie: ["2026-12-28"] })).toMatch(/plusieurs jours/);
-    expect(refusAbsence(serie({ jours_absents: [{ jour: "2026-12-31" }] }), { ...base, role: "prestataire", jour: "2026-12-31" })).toMatch(/déjà déclarée/);
+    expect(refusAbsence(serie({ jours_absents: [{ jour: "2026-12-31" }] }), { ...base, role: "prestataire", jour: "2026-12-31" })).toMatch(/déjà signalée/);
     expect(refusAbsence(serie(), { ...base, role: "prestataire", jour: "2026-12-30", dejaEcourtee: true })).toMatch(/écourtée/);
     expect(refusAbsence(serie({ status: "completed" }), { ...base, role: "prestataire", jour: "2026-12-31" })).toMatch(/pas en cours/);
   });
   it("le client : le jour même seulement, passé le délai", () => {
     expect(refusAbsence(serie(), { ...base, role: "client", jour: "2026-12-30" })).toBe(null);
-    expect(refusAbsence(serie(), { ...base, role: "client", jour: "2026-12-31" })).toMatch(/que l'absence du jour/);
+    expect(refusAbsence(serie(), { ...base, role: "client", jour: "2026-12-31" })).toMatch(/que la journée en cours/);
     expect(refusAbsence(serie(), { ...base, role: "client", jour: "2026-12-30", maintenant: Date.parse("2026-12-30T08:30:00Z") })).toMatch(/60 minutes/);
   });
 });

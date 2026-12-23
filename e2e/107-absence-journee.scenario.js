@@ -96,7 +96,7 @@ test("le client signale l'absence du jour ; l'interrompre ensuite ne la rend pas
   const r = await api("/api/missions", { action: "declarer_absence", mission_id: m.id, jour: jours.aujourdhui }, c.jeton);
   expect(r.statut, r.texte.slice(0, 300)).toBe(200);
   const fraisJour = Math.round((frais / 4) * 100) / 100;
-  const [n] = await sql(`select count(*)::int n from notifications where user_id = '${p.id}' and title like '%Absence signalée par le client%'`);
+  const [n] = await sql(`select count(*)::int n from notifications where user_id = '${p.id}' and title like '%Journée signalée par le client%'`);
   expect(n.n, "le prestataire est prévenu").toBe(1);
 
   // « Arrêter seulement aujourd'hui » : la journée est déjà rendue.
