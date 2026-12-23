@@ -3267,7 +3267,7 @@ ${cvIncomplet ? `
       await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method:"POST", headers:{...headers,"Prefer":"return=minimal"}, body: JSON.stringify({ action:"manual_refund", target_id:mission_id, details:{ reason } }) }).catch(e => console.error("[bo-action/manual_refund] échec ignoré :", e?.message));
       // Heures supplémentaires non remboursées : l'administrateur doit le savoir.
       const avertissement = rb?.heuresSupp?.echecs
-        ? "Attention : un paiement d'heures supplémentaires n'a pas pu être remboursé. Voir le tableau de bord Stripe."
+        ? "Attention : un paiement de prestation supplémentaire n'a pas pu être remboursé. Voir le tableau de bord Stripe."
         : undefined;
       return res.status(200).json({ success: true, ...(avertissement ? { avertissement } : {}) });
     }

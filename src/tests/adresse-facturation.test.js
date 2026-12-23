@@ -35,3 +35,20 @@ describe("adresse à proposer", () => {
     expect(src).toMatch(/adresseAProposer\(/);
   });
 });
+
+describe("réglages du client : l'adresse vient du profil", () => {
+  it("lue dans profiles, que lit la facture, et non seulement dans user_metadata (22/12/2026)", () => {
+    const src = readFileSync(new URL("../components/client-screens.jsx", import.meta.url), "utf8");
+    expect(src).toMatch(/select\("prenom,nom,rib,adresse,code_postal,ville"\)/);
+    expect(src).toMatch(/setCpAdresse\(p\.adresse\|\|""\)/);
+  });
+});
+
+describe("réservation chez un tiers : l'adresse de facturation est exigée si le profil n'en a pas", () => {
+  it("le formulaire la demande, la bloque tant qu'elle est incomplète, et l'enregistre avant le paiement (22/12/2026)", () => {
+    const src = readFileSync(new URL("../components/client-screens.jsx", import.meta.url), "utf8");
+    expect(src).toMatch(/const besoinAdresseFact = estPro && chezTiers === true && !!adresseProfil && !adresseProfil\.adresse\.trim\(\);/);
+    expect(src).toMatch(/\(!besoinAdresseFact \|\| adresseComplete\(adresseFact\)\)/);
+    expect(src).toMatch(/if \(besoinAdresseFact && !\(await enregistrerAdresseFacturation\(\)\)\) return; onNavigate\("stripe_pay"/);
+  });
+});

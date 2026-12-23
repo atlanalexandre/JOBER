@@ -13,7 +13,6 @@ export const SCREEN_TO_PATH = {
   reset_password:    "/auth/reset-password",
   how_client:        "/how-it-works/client",
   how_presta:        "/how-it-works/provider",
-  client_onboarding: "/onboarding/client",
   presta_onboarding: "/onboarding/provider",
   pending_approval:  "/account/pending",
   presta_pending:    "/provider/pending",
@@ -92,7 +91,7 @@ export const NEEDS_DATA = new Set([
 // Écrans accessibles sans session.
 export const PUBLIC_SCREENS = new Set([
   "splash", "role", "auth_client", "auth_presta", "reset_password",
-  "how_client", "how_presta", "client_onboarding", "presta_onboarding",
+  "how_client", "how_presta", "presta_onboarding",
   "faq", "legal", "mentions_legales", "public_contact", "bo_login", "bo_dashboard",
 ]);
 

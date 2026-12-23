@@ -1104,7 +1104,7 @@ async function handleEmailAction(req, res) {
     const corpsRefus = cascade?.mode === "remboursement"
       ? "Le prestataire pressenti n'est pas disponible, et aucun autre professionnel n'a pu être sollicité à temps : votre paiement vous sera intégralement remboursé."
       : cascade?.mode === "reprise"
-      ? "Le prestataire pressenti n'est pas disponible. Nous recherchons un autre professionnel pour votre mission ; à défaut, votre paiement vous sera intégralement remboursé. Inutile de réserver à nouveau."
+      ? "Le prestataire pressenti n'est pas disponible. Nous recherchons un autre professionnel pour votre prestation ; à défaut, votre paiement vous sera intégralement remboursé. Inutile de réserver à nouveau."
       : cascade
       ? "Le prestataire pressenti n'est pas disponible. Nous sollicitons un autre professionnel — votre réservation et votre paiement sont conservés."
       : `Le prestataire a décliné "${missionLabel}". Vous pouvez choisir un autre prestataire.`;
@@ -5293,7 +5293,7 @@ export default async function handler(req, res) {
         return res.status(400).json({
           error: Date.now() < (fenetreArrivee.ouvreArrivee || 0)
             ? `Trop tôt : la confirmation de présence s'ouvre 15 minutes avant le début${ouverture ? `, soit le ${ouverture}` : ""}.`
-            : "La fenêtre de pointage est expirée. Écrivez à direction@alane.fr pour faire constater votre intervention.",
+            : "Le délai pour signaler votre intervention est dépassé. Écrivez à direction@alane.fr pour faire constater votre intervention.",
         });
       }
 
@@ -5651,7 +5651,7 @@ export default async function handler(req, res) {
             + `À faire :\n`
             + `1. Entendre les deux parties — un signalement peut être une méprise.\n`
             + `2. Si la méprise est établie : rétablir l'accès du prestataire depuis le back-office.\n`
-            + `3. Si les faits sont confirmés : décider de la suite (avertissement, exclusion).\n`
+            + `3. Si les faits sont confirmés : décider de la suite prévue par les CGPS.\n`
             + `4. Vérifier au passage que la photo du profil correspond bien à la pièce d'identité déposée.`,
           user_email: emailClientRefus,
           user_id: caller.id,
@@ -6447,7 +6447,7 @@ export default async function handler(req, res) {
           : cascade.mode === "affectation"
             ? "Le prestataire pressenti n'est pas disponible. Un autre professionnel correspondant à votre mission vient d'être sollicité — votre réservation et votre paiement sont conservés."
             : cascade.mode === "reprise"
-              ? "Le prestataire pressenti n'est pas disponible. Nous recherchons un autre professionnel pour votre mission ; à défaut, votre paiement vous sera intégralement remboursé. Inutile de réserver à nouveau."
+              ? "Le prestataire pressenti n'est pas disponible. Nous recherchons un autre professionnel pour votre prestation ; à défaut, votre paiement vous sera intégralement remboursé. Inutile de réserver à nouveau."
             : cascade.mode === "remboursement"
               ? "Le prestataire pressenti n'est pas disponible, et aucun autre professionnel n'a pu être sollicité à temps : votre paiement vous sera intégralement remboursé."
               : "Le prestataire pressenti n'est pas disponible. Votre mission a été proposée à l'ensemble des professionnels du secteur — votre réservation et votre paiement sont conservés.";
@@ -6605,8 +6605,8 @@ export default async function handler(req, res) {
         const fenetreSupp = fenetreHeuresSupp(finPremierJourMs(mission));
         if (!fenetreSupp.ouverte) {
           return res.status(400).json({
-            error: "La prestation est terminée depuis plus de 20 minutes : les heures supplémentaires "
-                 + "ne peuvent plus être demandées. Réservez une nouvelle prestation.",
+            error: "La prestation est terminée depuis plus de 20 minutes : une prestation supplémentaire "
+                 + "ne peut plus être demandée. Réservez une nouvelle prestation.",
           });
         }
       }
@@ -6622,7 +6622,7 @@ export default async function handler(req, res) {
       }
       // Refus si une demande est déjà en cours
       if (mission.extra_hours_status === "pending") {
-        return res.status(409).json({ error: "Une demande d'heures supplémentaires est déjà en attente de réponse" });
+        return res.status(409).json({ error: "Une demande de prestation supplémentaire est déjà en attente de réponse" });
       }
       // Une proposition chiffrée attend d'être réglée : en superposer une
       // seconde écraserait le tarif annoncé et le montant que le client
@@ -6646,7 +6646,7 @@ export default async function handler(req, res) {
         await notifier({
             user_id: mission.prestataire_id,
             type: "mission",
-            title: portee?.portee === "commande" ? "✏️ Demande de modification de commande" : "⏱ Demande d'heures supplémentaires",
+            title: portee?.portee === "commande" ? "✏️ Demande de modification de commande" : "⏱ Demande de prestation supplémentaire",
             body: portee?.portee === "commande"
               ? `Le client souhaite ajouter ${eh}h par jour sur les ${portee.jours} journée${portee.jours > 1 ? "s" : ""} à venir de la prestation. Acceptez ou refusez depuis l'application.`
               : `Le client souhaite prolonger la prestation de ${eh}h supplémentaire${eh > 1 ? "s" : ""}${portee ? " aujourd'hui" : ""}. Acceptez ou refusez depuis l'application.`,
@@ -6667,9 +6667,9 @@ export default async function handler(req, res) {
               body: resendBody({
                 from: RESEND_FROM,
                 to: [prestaEmail],
-                subject: "⏱ Demande d'heures supplémentaires",
+                subject: "⏱ Demande de prestation supplémentaire",
                 html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;background:#0A1628;color:#fff;padding:32px;border-radius:16px">
-                  <h2 style="color:#A29BFE;margin:0 0 12px">⏱ Heures supplémentaires demandées</h2>
+                  <h2 style="color:#A29BFE;margin:0 0 12px">⏱ Prestation supplémentaire demandée</h2>
                   <p>Le client souhaite prolonger la prestation de <strong style="color:#fff">${eh}h supplémentaire${eh > 1 ? "s" : ""}</strong>.</p>
                   <p style="margin-top:12px">Ouvrez l'application pour accepter ou refuser cette demande :</p>
                   <p style="margin-top:16px"><a href="${appUrl()}" style="display:inline-block;background:#10D98F;color:#fff;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:700;font-size:15px">Ouvrir ALANE</a></p>
@@ -6682,7 +6682,7 @@ export default async function handler(req, res) {
 
         // Web push au prestataire
         sendPushToUser(mission.prestataire_id, {
-          title: "⏱ Demande d'heures supplémentaires",
+          title: "⏱ Demande de prestation supplémentaire",
           body: `Le client souhaite prolonger la prestation de ${eh}h supplémentaire${eh > 1 ? "s" : ""}. Acceptez ou refusez dans l'app.`,
           url: "/",
         }, SUPABASE_URL, headers).catch(e => console.error("[missions/request_extra_hours] échec ignoré :", e?.message));
@@ -6740,7 +6740,7 @@ export default async function handler(req, res) {
         if (tarifFixe !== null && Math.abs(tarif - tarifFixe) > 0.001) {
           return res.status(409).json({
             code: "tarif_heures_supp_fixe", tarif: tarifFixe,
-            error: `Les heures supplémentaires de cette prestation ont déjà été réglées à ${euros(tarifFixe)}/h : `
+            error: `Les prestations supplémentaires de cette prestation ont déjà été réglées à ${euros(tarifFixe)}/h : `
               + "une nouvelle prolongation se fait à ce même tarif.",
           });
         }
@@ -6788,7 +6788,7 @@ export default async function handler(req, res) {
           return res.status(500).json({ error: "Votre réponse n'a pas pu être enregistrée. Réessayez." });
         }
         if (refusees.length === 0) {
-          return res.status(409).json({ error: "Aucune demande d'heures supplémentaires n'attend votre réponse : vous avez déjà répondu, et le client peut être en train de régler." });
+          return res.status(409).json({ error: "Aucune demande de prestation supplémentaire n'attend votre réponse : vous avez déjà répondu, et le client peut être en train de régler." });
         }
       }
 
@@ -6798,7 +6798,7 @@ export default async function handler(req, res) {
         await notifier({
             user_id: mission.client_id,
             type: "mission",
-            title: isAccepted ? "✅ Heures supplémentaires acceptées" : "❌ Heures supplémentaires refusées",
+            title: isAccepted ? "✅ Prestation supplémentaire acceptée" : "❌ Prestation supplémentaire refusée",
             body: isAccepted
               // Le tarif ANNONCÉ, et non part ÷ heures : sur une commande de
               // plusieurs journées, la part inclut leur nombre, et le client
@@ -6812,7 +6812,7 @@ export default async function handler(req, res) {
 
         // Web push au client
         sendPushToUser(mission.client_id, {
-          title: isAccepted ? "✅ Heures supplémentaires acceptées" : "❌ Heures supplémentaires refusées",
+          title: isAccepted ? "✅ Prestation supplémentaire acceptée" : "❌ Prestation supplémentaire refusée",
           body: isAccepted
             ? `Le prestataire a accepté la prolongation de ${extraH}h.`
             : "Le prestataire n'a pas pu accepter la prolongation.",

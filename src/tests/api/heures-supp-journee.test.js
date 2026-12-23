@@ -82,7 +82,7 @@ describe("modifier la commande : les journées pas encore commencées", () => {
   it("le vendredi en cours, il n'y a plus rien à modifier", () => {
     const p = porteeDemande(SERIE, "commande", a("2026-10-16", "10:00"));
     expect(p.ok).toBe(false);
-    expect(p.detail).toMatch(/heures supplémentaires/);
+    expect(p.detail).toMatch(/prestation supplémentaire/);
   });
 
   it("un horaire illisible ne laisse rien chiffrer", () => {

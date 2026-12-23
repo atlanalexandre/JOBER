@@ -3140,7 +3140,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
             const pointageManquant = !debutReel && finPrevue > 0 && finPrevue < renderNow;
 
             const badgeColor = isPast ? C.accentGold : pointageManquant ? C.danger : enRetard ? C.danger : isStarted ? C.success : C.violet;
-            const badgeLabel = isPast ? "À valider" : pointageManquant ? "Pointage manquant" : enRetard ? `Retard ${retardMin} min` : isStarted ? "En cours" : "À venir";
+            const badgeLabel = isPast ? "À valider" : pointageManquant ? "Arrivée non signalée" : enRetard ? `Retard ${retardMin} min` : isStarted ? "En cours" : "À venir";
             const borderColor = isPast ? C.accentGold+"88" : (pointageManquant||enRetard) ? C.danger+"66" : isStarted ? C.success+"44" : C.violet+"44";
             return (
               <div key={m.id} style={{ background:"#0D1B3E", borderRadius:16, padding:"15px", marginBottom:12, border:`2px solid ${borderColor}` }}>
@@ -3214,7 +3214,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                           il ne change plus sur cette prestation (étude du 13/10/2026). */}
                       {tarifSuppFixe(m) !== null && (
                         <div style={{ color:C.textMuted, fontSize:11, marginTop:6 }}>
-                          Tarif des heures supplémentaires de cette prestation, déjà réglées par le client.
+                          Tarif des prestations supplémentaires déjà réglées par le client.
                         </div>
                       )}
                     </div>

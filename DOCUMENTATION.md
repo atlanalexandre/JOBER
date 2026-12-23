@@ -1801,6 +1801,11 @@ Deux garde-fous depuis le 21/12/2026 : un profil sans rue (ville ou code postal 
 place à l'adresse complète de la prestation ; et une prestation déclarée **chez un tiers**
 (`missions.tiers_declaration`, CGPS art. 10B) n'est jamais reprise — c'est l'adresse du client
 du client. Limite connue : `missions` n'a pas de code postal, l'adresse reprise n'en porte donc pas.
+Le cas restant — un professionnel sans rue dans son profil qui réserve chez un tiers, donc sans
+adresse reprenable — est fermé à la réservation (22/12/2026) : le formulaire demande alors son
+adresse de facturation (rue, code postal à cinq chiffres, ville), bloque « Confirmer & payer »
+tant qu'elle est incomplète, et l'écrit dans `profiles` avant le paiement (`besoinAdresseFact`,
+`client-screens.jsx` ; `e2e/106`).
 
 **Numérotation — une série par prestataire** (16/11/2026). Chaque prestataire est l'émetteur de
 ses factures : sa numérotation doit être continue et sans trou (art. 242 nonies A, annexe II au
@@ -2326,6 +2331,9 @@ avec l'adresse de sa réservation la plus récente — jamais celle d'une presta
 `ville` (et leur copie courte dans `user_metadata`, que l'écran de réservation lit pour
 pré-remplir) ; « Plus tard » la masque jusqu'à la prochaine ouverture de l'application. Règle :
 `src/lib/adresse-facturation.js`. La facture lit cette adresse en priorité (voir §5, factures).
+L'écran des réglages du client lit lui aussi l'adresse dans `profiles` (22/12/2026) : il ne la
+lisait que dans `user_metadata`, et son enregistrement effaçait du profil une adresse que la
+carte y avait mise sans réussir à la copier dans le compte (`e2e/105`).
 
 **« Comment avez-vous connu ALANE ? »** (01/10/2026). Question **facultative**, posée à la
 dernière étape des deux inscriptions, client et prestataire. La propreté dominait les
@@ -5024,6 +5032,39 @@ demandes en attente sans le savoir. L'échec affiche désormais « Vos prestatio
 
 Ces résumés ont été remplacés le même jour par un renvoi aux CGPS (voir « Les contrats ne recopient plus les CGPS »).
 
+### « Prestation supplémentaire », jamais « heures supplémentaires »
+
+**22/12/2026, demande d'Alexandre.** « Heures supplémentaires » est le vocabulaire du salariat
+(Code du travail) : c'est un indice de subordination de plus, lu par un client, un prestataire,
+un contrôleur URSSAF ou un juge. Tout texte affiché, notifié ou envoyé dit désormais « prestation
+supplémentaire » — boutons et fenêtres des écrans client et prestataire, les deux FAQ,
+notifications, e-mail au prestataire, messages d'erreur, libellé du paiement Stripe et nature du
+journal comptable. Les noms internes (`heures_supp`, `extra_hours_*`), les commentaires et les
+journaux du serveur ne changent pas. `src/tests/prestation-supplementaire.test.js` le vérifie.
+**Reste** : l'article 6.2 des CGPS (« Lorsque le Client demande des heures supplémentaires… »),
+à modifier avec la prochaine version des CGPS, déjà en relecture chez l'avocate.
+
+### Vocabulaire du salariat : la suite (22/12/2026)
+
+Relecture de tous les textes lus par les utilisateurs, après les remarques de l'avocate. Une
+plateforme est jugée sur son fonctionnement réel, et ses propres textes peuvent être produits
+contre elle. Corrigé :
+- **une menace de sanction** — le rappel envoyé la veille au prestataire lui demandait d'arriver
+  « au moins 10 minutes avant » et ajoutait « un retard impacte votre note et peut limiter votre
+  accès aux prochaines prestations ». C'était faux (aucun retard ne touche le classement ni
+  l'accès), et c'est précisément le pouvoir de sanction que retient la jurisprudence
+  (Take Eat Easy, Uber). Il dit désormais : « pour être sur place à l'heure convenue avec le client » ;
+- **« pointage »** (badge du prestataire, notification, SMS, message d'erreur) devient « arrivée
+  non signalée » / « signaler son arrivée » ;
+- **« Poste »** (rappel de la veille, confirmation de réservation) devient « Prestation » ;
+  **« mission »** (titres d'e-mail, contrat affiché, messages) devient « prestation » ;
+- **« Candidats » / « candidatures reçues »** (demande diffusée) deviennent « Propositions » ;
+- un e-mail interne au support listait « avertissement, exclusion » : « la suite prévue par les CGPS ».
+
+Signalé sans le changer : le métier « Serveur banquet / extra » (le mot « extra » est déconseillé) —
+son libellé est enregistré dans les profils et les prestations, le renommer demande une reprise
+des données. `src/tests/vocabulaire-salariat.test.js` refuse le retour de ces formules.
+
 ### « Prix total affiché avant paiement »
 
 **21/12/2026, décision d'Alexandre.** Le bandeau en haut de chaque page disait « Prix affiché =
@@ -5031,7 +5072,9 @@ Prix réel ». Or la liste montre un tarif horaire, auquel la réservation ajout
 service : seul le total affiché avant le paiement est le prix payé. Le bandeau, la page
 d'accueil, la connexion client et le conseil de réservation (`ui.jsx`) disent désormais « prix
 total affiché avant paiement ». Le bandeau dit simplement « ALANE · Prix total affiché avant paiement » :
-avec « Tarif transparent », il passait sur deux lignes sur téléphone. Les écrans d'abonnement des prestataires gardent « prix affiché =
+avec « Tarif transparent », il passait sur deux lignes sur téléphone. Le 22/12/2026, la carte « Prix affiché = prix payé »
+et la phrase « nous affichons le vrai prix » de la page d'accueil, ainsi que le message de
+parrainage, ont suivi. Les écrans d'abonnement des prestataires gardent « prix affiché =
 prix réel » : un abonnement coûte exactement son prix. Le texte du bandeau sert aussi de repère
 de chargement à la recette (`ouvrir()` de `e2e/parcours.js`) : les deux changent ensemble.
 `src/tests/bandeau-prix-total.test.js` le vérifie.
@@ -5049,7 +5092,9 @@ commerciale trompeuse). Elles deviennent « Quelles précautions prendre… » e
 l'indépendance du prestataire ? » : présomption réfragable, outils d'ALANE sans garantie, critères
 du juge (direction, contrôle, sanction), précautions concrètes, et rappel du prêt illicite de
 main-d'œuvre et du marchandage. `src/tests/faq-requalification-prudente.test.js` refuse le retour
-des anciennes formules. **Reste à décider par Alexandre** : l'article 4 des CGPS affirme encore
+des anciennes formules. Le 22/12/2026, la consigne « assurez les conditions de santé et de
+sécurité de son intervention dans vos locaux » est retirée de la liste des précautions : dire
+au client qu'il prend en charge la sécurité du prestataire chez lui est un indice de salariat. **Reste à décider par Alexandre** : l'article 4 des CGPS affirme encore
 « il n'existe aucun lien de subordination entre les parties ».
 
 ### Back-office : gestes d'argent et envois de masse confirmés
@@ -5690,6 +5735,13 @@ prestation démarrée en retard tourne encore quand l'horaire prévu est dépass
 ---
 
 ## 7. Navigation et URLs
+
+**`/onboarding/client` n'existe plus** (22/12/2026). Cet écran (`ClientOnboarding`) était une
+fausse inscription restée des premières maquettes : il demandait e-mail, mot de passe, société,
+SIRET, adresse de facturation et mode de paiement, affichait « Créer mon compte »… et
+n'enregistrait rien. Il n'était joignable qu'en tapant son adresse, ou par « C'est parti ! » de
+`/how-it-works/client`, qui mène désormais à la vraie inscription (`auth_client`).
+`src/tests/fausse-inscription-pro.test.js` le vérifie.
 
 **`/reference` — la page de réponse d'une référence** (09/11/2026) : `public/reference.html` et
 `public/reference.js`, **hors de l'application** — la personne citée n'a pas de compte, et

@@ -377,8 +377,24 @@ export function SettingsScreen({ role, onNavigate, onBack, onLogout }) {
       }
       // L'IBAN vit dans profiles.rib ; user_metadata n'est qu'un repli pour les
       // comptes qui l'y avaient enregistré avant le 24/09/2026.
-      supabase.from("profiles").select("prenom,nom,rib").eq("id",user.id).single()
-        .then(({ data:p })=>{ if(p){ setUserName(`${p.prenom||""} ${p.nom||""}`.trim()); setEditPrenom(p.prenom||""); setEditNom(p.nom||""); if(p.rib){ setCpIban(p.rib); setCpRibEnregistre(p.rib); } } });
+      // L'adresse aussi : c'est profiles que lit la facture, et que remplit la carte
+      // « Votre adresse de facturation ». Lue dans user_metadata seulement, une copie
+      // manquée laissait ces champs vides, et le prochain enregistrement des réglages
+      // effaçait l'adresse du profil (relecture du 22/12/2026).
+      supabase.from("profiles").select("prenom,nom,rib,adresse,code_postal,ville").eq("id",user.id).single()
+        .then(({ data:p, error })=>{
+          if (error) { console.error("[réglages client] profil illisible :", error.message); return; }
+          if(p){
+            setUserName(`${p.prenom||""} ${p.nom||""}`.trim()); setEditPrenom(p.prenom||""); setEditNom(p.nom||"");
+            if(p.rib){ setCpIban(p.rib); setCpRibEnregistre(p.rib); }
+            // Sans condition de rôle : à un rechargement direct de /settings, l'écran
+            // se monte avant que le rôle soit connu. Ces champs n'apparaissent et ne
+            // s'enregistrent que dans le bloc client.
+            if(p.adresse || p.code_postal || p.ville){
+              setCpAdresse(p.adresse||""); setCpCodePostal(p.code_postal||""); setCpVille(p.ville||"");
+            }
+          }
+        });
       setEditTelephone(m.telephone||"");
     });
   },[]);
@@ -3115,6 +3131,10 @@ export function BookingScreen({ provider, onNavigate, onBack }) {
   // null tant que le client n'a pas répondu : on ne présume ni l'un ni l'autre.
   const [chezTiers, setChezTiers] = useState(null);
   const [tiersDecl, setTiersDecl] = useState({ beneficiaire:"", service_vendu:"", perimetre:"", livrable:"", organisateur:"" });
+  // Adresse de facturation d'un professionnel qui réserve chez un tiers : voir
+  // `besoinAdresseFact` plus bas.
+  const [adresseProfil, setAdresseProfil] = useState(null);   // null = pas encore lue
+  const [adresseFact, setAdresseFact] = useState({ adresse:"", codePostal:"", ville:"" });
 
   useEffect(() => {
     let vivant = true;
@@ -3141,13 +3161,38 @@ export function BookingScreen({ provider, onNavigate, onBack }) {
     supabase.auth.getUser().then(async ({ data }) => {
       const uid = data?.user?.id;
       if (!uid || !vivant) return;
-      const { data: prof } = await supabase.from("profiles").select("contrat_cadre_pro").eq("id", uid).single();
-      if (vivant) setContratCadre(prof?.contrat_cadre_pro || null);
+      const { data: prof, error: errProf } = await supabase.from("profiles").select("contrat_cadre_pro,adresse,code_postal,ville").eq("id", uid).single();
+      if (errProf) console.error("[réservation] profil professionnel illisible :", errProf.message);
+      if (!vivant) return;
+      setContratCadre(prof?.contrat_cadre_pro || null);
+      setAdresseProfil(prof ? { adresse: prof.adresse || "", code_postal: prof.code_postal || "", ville: prof.ville || "" } : null);
     }).catch(() => { if (vivant) setContratCadre(null); });
     return () => { vivant = false; };
   }, [estPro]);
 
   const contratAJour = !!(contratCadre && contratCadre.accepte_le && contratCadre.version === VERSION_CONTRAT_CADRE);
+
+  // Adresse de facturation d'un professionnel qui réserve chez un tiers (22/12/2026).
+  // La facture prend l'adresse du profil, sinon celle de la prestation — jamais quand
+  // la prestation a lieu chez un tiers : c'est l'adresse du client du client. Sans rue
+  // dans le profil, la facture partait sans adresse client (mention obligatoire) et
+  // était archivée ainsi. Elle est donc demandée ici, et enregistrée dans le profil.
+  const besoinAdresseFact = estPro && chezTiers === true && !!adresseProfil && !adresseProfil.adresse.trim();
+  const enregistrerAdresseFacturation = async () => {
+    const { data:ud } = await supabase.auth.getUser();
+    const uid = ud?.user?.id;
+    const valeurs = { adresse: adresseFact.adresse.trim(), code_postal: adresseFact.codePostal.trim(), ville: adresseFact.ville.trim() };
+    const { data:lignes, error } = uid
+      ? await supabase.from("profiles").update(valeurs).eq("id", uid).select("id")
+      : { data:null, error:new Error("session expirée") };
+    if (error || !lignes?.length) {
+      console.error("[réservation] adresse de facturation non enregistrée :", error?.message || "aucune ligne écrite");
+      showToast("Votre adresse de facturation n'a pas pu être enregistrée. Réessayez.", "error");
+      return false;
+    }
+    setAdresseProfil({ adresse: valeurs.adresse, code_postal: valeurs.code_postal, ville: valeurs.ville });
+    return true;
+  };
 
   const signerContratCadre = async () => {
     if (signataire.trim().length < 3) { showToast("Indiquez le nom et le prénom du signataire.", "error"); return; }
@@ -3178,7 +3223,8 @@ export function BookingScreen({ provider, onNavigate, onBack }) {
     : chezTiers === null ? false
     : chezTiers === false ? true
     : (contratAJour
-       && ["beneficiaire","service_vendu","perimetre","livrable","organisateur"].every(k => tiersDecl[k].trim()));
+       && ["beneficiaire","service_vendu","perimetre","livrable","organisateur"].every(k => tiersDecl[k].trim())
+       && (!besoinAdresseFact || adresseComplete(adresseFact)));
   const [fraisSettings, setFraisSettings] = useState(FRAIS_MER);
   const [launchPhaseBooking, setLaunchPhaseBooking] = useState(isLaunchPhase());
   // Surcoût urgence réglé dans le back-office (2 € HT/h par défaut).
@@ -3966,9 +4012,25 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                     {champ("perimetre", "Périmètre et critères", "Ex. 24 chambres, grille de contrôle interne", 2)}
                     {champ("livrable", "Livrable attendu du prestataire", "Ex. grille remplie et remise en fin de journée", 2)}
                     {champ("organisateur", "Qui organise le travail sur place", "Nom et fonction — ex. Mme Y, gouvernante générale, notre salariée")}
+                    {besoinAdresseFact && (
+                      <div style={{ marginTop:6, marginBottom:10, paddingTop:12, borderTop:"1px solid rgba(240,180,41,0.2)" }}>
+                        <div style={{ color:C.text, fontWeight:700, fontSize:12.5, marginBottom:4 }}>🧾 Votre adresse de facturation</div>
+                        <div style={{ color:C.textSub, fontSize:11, lineHeight:1.6, marginBottom:10 }}>
+                          L&apos;adresse de l&apos;intervention est celle de votre client : elle ne peut pas figurer sur votre facture.
+                          Indiquez celle de votre entreprise ; elle sera enregistrée dans votre profil.
+                        </div>
+                        <Input label="Adresse" placeholder="12 rue de la Paix" value={adresseFact.adresse} onChange={e=>setAdresseFact(a=>({ ...a, adresse:e.target.value }))} />
+                        <div style={{ display:"flex", gap:10 }}>
+                          <div style={{ flex:"0 0 110px" }}><Input label="Code postal" placeholder="75001" inputMode="numeric" value={adresseFact.codePostal} onChange={e=>setAdresseFact(a=>({ ...a, codePostal:e.target.value }))} /></div>
+                          <div style={{ flex:1 }}><Input label="Ville" placeholder="Paris" value={adresseFact.ville} onChange={e=>setAdresseFact(a=>({ ...a, ville:e.target.value }))} /></div>
+                        </div>
+                      </div>
+                    )}
                     {!declarationComplete && (
                       <div style={{ color:C.accentGold, fontSize:11.5, fontWeight:600 }}>
-                        Ces cinq éléments sont nécessaires pour valider la réservation.
+                        {besoinAdresseFact
+                          ? "Ces cinq éléments et votre adresse de facturation (code postal à 5 chiffres) sont nécessaires pour valider la réservation."
+                          : "Ces cinq éléments sont nécessaires pour valider la réservation."}
                       </div>
                     )}
                   </div>
@@ -3976,7 +4038,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
               </div>
             );
           })()}
-          <Btn full disabled={!!horsZone || !declarationComplete} onClick={()=>{ onNavigate("stripe_pay",{ amount: totalGlobalNum, tarifHoraire, hours, date: startDate||"", dateFin: (!isUrgent && missionType === "range" && nbJours > 1) ? endDate : undefined, startTime: isUrgent ? urgentStartTime : (startTime||"08:00"), isUrgent: isUrgent||false, description: description.trim()||undefined, adresse: adresse.trim()||undefined, ville: ville.trim()||undefined, cp: cp.trim()||undefined, tiersDeclaration: chezTiers ? tiersDecl : undefined, lieuDeclare: estPro ? (chezTiers ? "tiers" : "etablissement_propre") : undefined, recurrence: (chaqueSemaine && !isUrgent && missionType === "single" && !chezTiers) ? "weekly" : undefined, contratSigne: !!clientContractSignedAt }); }} style={{ background: isUrgent?C.accent:undefined }}>
+          <Btn full disabled={!!horsZone || !declarationComplete} onClick={async()=>{ if (besoinAdresseFact && !(await enregistrerAdresseFacturation())) return; onNavigate("stripe_pay",{ amount: totalGlobalNum, tarifHoraire, hours, date: startDate||"", dateFin: (!isUrgent && missionType === "range" && nbJours > 1) ? endDate : undefined, startTime: isUrgent ? urgentStartTime : (startTime||"08:00"), isUrgent: isUrgent||false, description: description.trim()||undefined, adresse: adresse.trim()||undefined, ville: ville.trim()||undefined, cp: cp.trim()||undefined, tiersDeclaration: chezTiers ? tiersDecl : undefined, lieuDeclare: estPro ? (chezTiers ? "tiers" : "etablissement_propre") : undefined, recurrence: (chaqueSemaine && !isUrgent && missionType === "single" && !chezTiers) ? "weekly" : undefined, contratSigne: !!clientContractSignedAt }); }} style={{ background: isUrgent?C.accent:undefined }}>
             {isUrgent?"🚀":"✅"} Confirmer & payer {totalGlobal} €
           </Btn>
         </>}
@@ -4304,7 +4366,7 @@ export function TrackingScreen({ provider, missionId, onNavigate, clientCoords: 
             <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
               {suppOuverte && (
                 <button onClick={()=>ouvrir("jour")} style={{ width:"100%", padding:"13px", borderRadius:r, border:`1px solid ${C.accentGold}55`, background:`${C.accentGold}10`, color:C.accentGold, fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"inherit", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
-                  ⏱ {multiJours ? "Heures supplémentaires aujourd'hui" : "Demander des heures supplémentaires"}
+                  ⏱ {multiJours ? "Prestation supplémentaire aujourd'hui" : "Demander une prestation supplémentaire"}
                 </button>
               )}
               {commandeOuverte && (
@@ -4331,7 +4393,7 @@ export function TrackingScreen({ provider, missionId, onNavigate, clientCoords: 
               ) : extraHoursStatus === "accepted" ? (
                 <>
                   <div style={{ background:`${C.success}10`, border:`1px solid ${C.success}44`, borderRadius:r, padding:"12px 16px", fontSize:13, color:C.success, fontWeight:700, marginBottom:8 }}>
-                    ✅ {estCommande ? "Commande modifiée" : "Heures supplémentaires acceptées par le prestataire"}
+                    ✅ {estCommande ? "Commande modifiée" : "Prestation supplémentaire acceptée par le prestataire"}
                   </div>
                   {multiJours && boutons}
                 </>
@@ -4360,7 +4422,7 @@ export function TrackingScreen({ provider, missionId, onNavigate, clientCoords: 
                   </>
                 ) : (
                   <>
-                    <h3 style={{ color:C.text, fontSize:17, fontWeight:800, margin:"0 0 6px" }}>⏱ Heures supplémentaires{pd ? " aujourd'hui" : ""}</h3>
+                    <h3 style={{ color:C.text, fontSize:17, fontWeight:800, margin:"0 0 6px" }}>⏱ Prestation supplémentaire{pd ? " aujourd'hui" : ""}</h3>
                     <p style={{ color:C.textSub, fontSize:13, margin:"0 0 20px", lineHeight:1.6 }}>
                       Le prestataire devra accepter cette prolongation. Le montant sera ajusté en conséquence.
                       {pd && " Elle ne vaut que pour la journée en cours ; pour les journées à venir, modifiez la commande."}
@@ -5100,17 +5162,17 @@ export function FAQScreen({ onBack, role }) {
     { q:"Comment changer de formule ou résilier ?", a:"Depuis l'onglet Abonnement de votre espace. Une formule supérieure est active tout de suite : seule la différence est facturée, au prorata des jours restants de la période en cours — le mois, ou l'année pour un abonnement annuel. Une formule inférieure ou une résiliation prend effet à la fin de la période déjà payée, et vous gardez vos avantages jusque-là. L'abonnement annuel coûte 20 % de moins que douze mois et se règle en une fois." },
     { q:"Que se passe-t-il si je refuse une prestation ?", a:"Rien. Vous êtes libre de refuser toute prestation, sans avoir à vous justifier et sans aucune conséquence : un refus n'entraîne ni pénalité, ni baisse de visibilité, ni restriction d'accès (CGPS art. 4.2). Une proposition reste ouverte pendant un délai affiché avec elle (de 20 minutes à 4 heures selon l'urgence) ; sans réponse de votre part, elle expire simplement, sans plus de conséquence qu'un refus. La prestation est alors proposée à un autre professionnel disponible dans votre secteur." },
     { q:"Et si je dois me désister ?", a:"Prévenez le client et ALANE au plus tôt. Le client est alors intégralement remboursé (CGPS art. 8.2). Vous pouvez aussi proposer un remplaçant parmi les professionnels vérifiés : le remplacement n'est effectif qu'avec son accord et celui du client (CGPS art. 9). Des annulations répétées peuvent entraîner une restriction d'accès, après notification écrite." },
-    { q:"Le client me demande des heures supplémentaires, comment ça marche ?", a:"Vous êtes libre d'accepter ou non, et vous annoncez le tarif horaire de ces heures. Le client voit le montant exact avant de payer ; la prestation n'est prolongée qu'une fois ce complément réglé (CGPS art. 6.2)." },
+    { q:"Le client me demande une prestation supplémentaire, comment ça marche ?", a:"Vous êtes libre d'accepter ou non, et vous annoncez le tarif horaire de ces heures. Le client voit le montant exact avant de payer ; la prestation n'est prolongée qu'une fois ce complément réglé (CGPS art. 6.2)." },
     { q:"Comment fonctionne le parrainage ?", a:"Envoyez votre lien, depuis « Invitez vos clients » sur votre accueil, à d'autres prestataires : ils s'inscrivent avec lui. Dès que 3 de vos filleuls souscrivent une formule payante (Premium ou Elite), vous recevez un mois offert : déduit de votre prochaine échéance si vous êtes abonné, ou un mois Premium sinon." },
     { q:"Comment inviter mes clients ?", a:"Depuis l'encart « Invitez vos clients » de votre accueil, envoyez votre lien à vos clients habituels. Quand un client nouveau inscrit par ce lien termine sa première prestation d'au moins 50 € hors frais, sans litige, ses frais de service lui sont rendus en cashback et vous recevez 1 mois d'abonnement offert — 6 au plus par période de 12 mois." },
     { q:"Comment contacter le support ?", a:"Via la rubrique Support dans les réglages, ou par e-mail à support@alane.fr." },
   ] : [
     { q:"Comment fonctionne ALANE ?", a:"ALANE vous permet de trouver et réserver des professionnels indépendants dans votre secteur, dont l'immatriculation, l'attestation URSSAF et l'assurance sont vérifiées. Vous décrivez votre besoin, la date et l'horaire, et un prestataire accepte la prestation." },
     { q:"Comment réserver un prestataire ?", a:"Parcourez les profils disponibles, choisissez celui qui correspond à vos besoins, le créneau, puis payez la réservation. Elle est confirmée dès que le prestataire l'accepte — vous êtes prévenu. Si personne ne l'accepte, vous êtes intégralement remboursé, frais de service compris (CGPS art. 8.2 bis)." },
-    { q:"Le prix affiché est-il le prix final ?", a:"Le prix total vous est affiché avant tout paiement, sur le récapitulatif : le tarif horaire fixé par le prestataire, multiplié par la durée, plus les frais de service ALANE (CGPS art. 6.2). Il n'y a rien d'autre à payer, sauf des heures supplémentaires que vous demanderiez vous-même et accepteriez au moment voulu." },
+    { q:"Le prix affiché est-il le prix final ?", a:"Le prix total vous est affiché avant tout paiement, sur le récapitulatif : le tarif horaire fixé par le prestataire, multiplié par la durée, plus les frais de service ALANE (CGPS art. 6.2). Il n'y a rien d'autre à payer, sauf une prestation supplémentaire que vous demanderiez vous-même et accepteriez au moment voulu." },
     { q:"Comment payer ?", a:"Par carte bancaire, via Stripe, au moment de la réservation. ALANE ne connaît jamais votre numéro de carte. Votre paiement est conservé jusqu'à la fin du délai de 48 heures dont vous disposez après la prestation pour signaler un problème ; il n'est versé au prestataire qu'ensuite." },
     { q:"Puis-je réserver le même prestataire chaque semaine ?", a:"Oui, pour une prestation dans vos propres locaux. Vous ne réglez que la première semaine ; en cochant la case prévue au paiement, vous acceptez que chaque semaine suivante soit débitée une fois la précédente validée. Le prestataire reste libre d'accepter chaque semaine — s'il refuse, vous êtes remboursé de cette semaine et la série s'arrête. Vous pouvez l'arrêter à tout moment (CGPS art. 5.5). Ce n'est pas proposé pour une prestation urgente ni pour un tiers." },
-    { q:"Et si j'ai besoin d'heures supplémentaires ?", a:"Demandez-les depuis la prestation en cours. Le prestataire est libre d'accepter et annonce son tarif pour ces heures. Vous voyez le montant exact avant de payer, et restez libre de refuser (CGPS art. 6.2)." },
+    { q:"Et si j'ai besoin d'une prestation supplémentaire ?", a:"Demandez-la depuis la prestation en cours, en indiquant la durée souhaitée. Le prestataire est libre d'accepter et annonce son tarif. Vous voyez le montant exact avant de payer, et restez libre de refuser (CGPS art. 6.2)." },
     { q:"Comment valider une prestation ?", a:"À la fin, validez-la depuis vos prestations. Sans réponse de votre part dans les 24 heures, elle est réputée validée. Valider ne vous fait pas perdre votre délai de 48 heures pour signaler un problème (CGPS art. 5.4)." },
     { q:"Un problème pendant ou après la prestation ?", a:"Vous avez 48 heures après la fin de la prestation pour le signaler, depuis « Signaler un problème » dans vos prestations. Le versement au prestataire est alors suspendu, chacun présente ses éléments et ALANE propose une solution amiable (CGPS art. 17.1)." },
     { q:"Que faire si le prestataire ne se présente pas ?", a:"Signalez-le tout de suite depuis la prestation ou au support. Une prestation non assurée par le prestataire vous est intégralement remboursée, frais de service compris (CGPS art. 8.2)." },
@@ -5123,7 +5185,7 @@ export function FAQScreen({ onBack, role }) {
     // et c'est l'exécution réelle de la prestation qui compte, pas le contrat. Ne jamais
     // y remettre de promesse : ces textes pourraient être produits contre ALANE.
     { q:"Quelles précautions prendre pour recourir à un prestataire indépendant ?", a:"Un travailleur indépendant régulièrement immatriculé bénéficie d'une présomption légale de non-salariat (art. L. 8221-6 du Code du travail). Cette présomption peut toutefois être renversée lorsque les conditions réelles d'exécution de la prestation caractérisent un lien de subordination juridique : c'est le juge qui en décide, au regard des faits.\n\nALANE met à disposition des outils contractuels et administratifs destinés à favoriser la conformité de la relation : un contrat de prestation signé électroniquement pour chaque prestation, et la vérification des documents de chaque prestataire. La signature d'un contrat ne suffit pas, à elle seule, à exclure tout risque de requalification, et ALANE ne garantit pas l'absence de ce risque.\n\nChaque client et chaque prestataire reste responsable des conditions dans lesquelles il organise et exécute la prestation." },
-    { q:"Comment préserver l'indépendance du prestataire ?", a:"Ce sont les conditions réelles de la prestation qui comptent, pas seulement ce que dit le contrat. Le juge recherche notamment si le client exerce, comme un employeur, un pouvoir de direction (donner des ordres et des directives), de contrôle (surveiller l'exécution) et de sanction.\n\nQuelques précautions essentielles :\n\n• définissez une prestation et le résultat attendu, et non la simple mise à disposition d'une personne ;\n• laissez le prestataire organiser les moyens et les modalités de son intervention ;\n• ne l'intégrez pas à votre hiérarchie comme un membre de votre personnel ;\n• ne lui imposez pas d'exclusivité : il reste libre de travailler pour d'autres clients ;\n• évitez de faire appel au même prestataire de façon répétée et exclusive, notamment pour remplacer durablement un salarié ;\n• assurez les conditions de santé et de sécurité de son intervention dans vos locaux.\n\nAvoir plusieurs clients ou être à jour de ses cotisations sont des éléments utiles, mais ils ne suffisent pas à écarter une requalification. Et une prestation qui se réduirait à fournir une personne pour tenir un poste de votre personnel pourrait, selon l'organisation réelle, relever du prêt illicite de main-d'œuvre ou du marchandage (art. L. 8241-1 et L. 8231-1 du Code du travail). En cas de doute, rapprochez-vous de votre conseil." },
+    { q:"Comment préserver l'indépendance du prestataire ?", a:"Ce sont les conditions réelles de la prestation qui comptent, pas seulement ce que dit le contrat. Le juge recherche notamment si le client exerce, comme un employeur, un pouvoir de direction (donner des ordres et des directives), de contrôle (surveiller l'exécution) et de sanction.\n\nQuelques précautions essentielles :\n\n• définissez une prestation et le résultat attendu, et non la simple mise à disposition d'une personne ;\n• laissez le prestataire organiser les moyens et les modalités de son intervention ;\n• ne l'intégrez pas à votre hiérarchie comme un membre de votre personnel ;\n• ne lui imposez pas d'exclusivité : il reste libre de travailler pour d'autres clients ;\n• évitez de faire appel au même prestataire de façon répétée et exclusive, notamment pour remplacer durablement un salarié.\n\nAvoir plusieurs clients ou être à jour de ses cotisations sont des éléments utiles, mais ils ne suffisent pas à écarter une requalification. Et une prestation qui se réduirait à fournir une personne pour tenir un poste de votre personnel pourrait, selon l'organisation réelle, relever du prêt illicite de main-d'œuvre ou du marchandage (art. L. 8241-1 et L. 8231-1 du Code du travail). En cas de doute, rapprochez-vous de votre conseil." },
     { q:"Comment fonctionne le contrat de prestation ALANE ?", a:"Un contrat de prestation est automatiquement généré et signé électroniquement à chaque prestation. Il a la même valeur juridique qu'une signature manuscrite (règlement eIDAS n°910/2014 et loi du 13 mars 2000).\n\nIl précise : la nature de la prestation, les obligations de chaque partie, l'indépendance du prestataire, les modalités de paiement et de litige. Vous pouvez le consulter et le télécharger depuis votre historique de prestations." },
     { q:"Comment contacter le support ?", a:"Via la rubrique Support dans les réglages, ou par e-mail à support@alane.fr." },
   ];
@@ -5183,7 +5245,7 @@ export function ReferralScreen({ onBack }) {
 
   const handleShare = () => {
     if(navigator.share) {
-      navigator.share({ title:"ALANE", text:"Je réserve mes prestataires indépendants sur ALANE : ils sont vérifiés et le prix affiché est le prix payé.", url:referralLink })
+      navigator.share({ title:"ALANE", text:"Je réserve mes prestataires indépendants sur ALANE : ils sont vérifiés et le prix total est affiché avant le paiement.", url:referralLink })
         .catch(e => { if (e?.name !== "AbortError") console.error("[recommander] partage impossible :", e.message); });
     } else {
       handleCopyLink();
@@ -5740,117 +5802,6 @@ export function HowItWorksScreen({ role, onNext, onBack }) {
   );
 }
 
-export function ClientOnboarding({ onComplete, onBack }) {
-  const [step, setStep] = useState(1);
-  const TOTAL = 3;
-  const [infos, setInfos] = useState({ prenom:"", nom:"", email:"", tel:"", password:"" });
-  const [societe, setSociete] = useState({ type:"entreprise", nom:"", siret:"", tva:"", adresse:"", ville:"", cp:"" });
-  const [facturation, setFacturation] = useState({ mode:"carte", iban:"", titulaire:"", cgu:false });
-
-  const stepValid = () => {
-    if(step===1) return infos.prenom && infos.nom && infos.email && infos.tel && infos.password;
-    if(step===2) return societe.nom && societe.adresse && societe.ville && societe.cp;
-    if(step===3) return facturation.cgu;
-    return true;
-  };
-
-  return (
-    <div style={{ minHeight:"100%", background:C.bg, paddingBottom:100 }}>
-      <StepHeader step={step} total={TOTAL}
-        title={["Vos informations","Votre société","Facturation & CGU"][step-1]}
-        subtitle={["Créez votre compte client","Informations de facturation","Mode de paiement et acceptation"][step-1]}
-        onBack={step===1?onBack:()=>setStep(s=>s-1)} />
-
-      <div style={{ padding:"22px 18px" }}>
-        {step===1 && <>
-          <div style={{ display:"flex", gap:10 }}>
-            <div style={{ flex:1 }}><Input label="Prénom *" placeholder="Jean" value={infos.prenom} onChange={e=>setInfos({...infos,prenom:e.target.value})} /></div>
-            <div style={{ flex:1 }}><Input label="Nom *" placeholder="Dupont" value={infos.nom} onChange={e=>setInfos({...infos,nom:e.target.value})} /></div>
-          </div>
-          <Input label="Email professionnel *" type="email" placeholder="jean@societe.fr" icon="✉️" value={infos.email} onChange={e=>setInfos({...infos,email:e.target.value})} />
-          <Input label="Téléphone *" placeholder="06 12 34 56 78" icon="📱" value={infos.tel} onChange={e=>setInfos({...infos,tel:formatPhone(e.target.value)})} />
-          <Input label="Mot de passe *" type="password" placeholder="Minimum 8 caractères" icon="🔒" value={infos.password} onChange={e=>setInfos({...infos,password:e.target.value})} />
-        </>}
-
-        {step===2 && <>
-          <div style={{ display:"flex", background:"#162547", borderRadius:12, padding:4, marginBottom:16 }}>
-            {["entreprise","particulier"].map(t=>(
-              <button key={t} onClick={()=>setSociete({...societe,type:t})} style={{ flex:1, padding:"10px", border:"none", borderRadius:10, cursor:"pointer", background:societe.type===t?C.white:"transparent", color:societe.type===t?C.navy:C.gray, fontWeight:societe.type===t?700:500, fontSize:13, fontFamily:"inherit", transition:"all 0.2s" }}>{t==="entreprise"?"🏢 Entreprise":"👤 Particulier"}</button>
-            ))}
-          </div>
-          <Input label="Nom de la société *" placeholder="Mon Entreprise SAS" icon="🏢" value={societe.nom} onChange={e=>setSociete({...societe,nom:e.target.value})} />
-          {societe.type==="entreprise" && <>
-            <Input label="N° SIRET" placeholder="XXX XXX XXX XXXXX" value={societe.siret} onChange={e=>setSociete({...societe,siret:e.target.value})} hint="Pour la facturation et les justificatifs" />
-            <Input label="N° TVA intracommunautaire" placeholder="FR XX XXXXXXXXX" value={societe.tva} onChange={e=>setSociete({...societe,tva:e.target.value})} />
-          </>}
-          <Input label="Adresse de facturation *" placeholder="12 rue de la Paix" icon="📍" value={societe.adresse} onChange={e=>setSociete({...societe,adresse:e.target.value})} />
-          <div style={{ display:"flex", gap:10 }}>
-            <div style={{ flex:2 }}><Input label="Ville *" placeholder="Paris" value={societe.ville} onChange={e=>setSociete({...societe,ville:e.target.value})} /></div>
-            <div style={{ flex:1 }}><Input label="CP *" placeholder="75001" value={societe.cp} onChange={e=>setSociete({...societe,cp:e.target.value})} /></div>
-          </div>
-        </>}
-
-        {step===3 && <>
-          <div style={{ background:"#0D1B3E", borderRadius:r, padding:"16px", marginBottom:14, border:`1px solid ${C.border}` }}>
-            <div style={{ fontWeight:700, color:C.text, fontSize:14, marginBottom:12, letterSpacing:0.2 }}>💳 Mode de paiement préféré</div>
-            {[
-              {id:"carte",      icon:"💳", label:"Carte bancaire",          sub:"Visa, Mastercard, Amex"          },
-              {id:"virement",   icon:"🏦", label:"Virement SEPA",            sub:"Délai 1-2 jours"                 },
-              {id:"prelevement",icon:"🔄", label:"Prélèvement automatique",  sub:"Pour les prestations récurrentes"   },
-            ].map(m=>(
-              <div key={m.id} onClick={()=>setFacturation({...facturation,mode:m.id})} style={{
-                border:`1px solid ${facturation.mode===m.id ? C.violet+"88" : C.border}`,
-                borderRadius:r, padding:"13px 14px", marginBottom:8,
-                cursor:"pointer", display:"flex", gap:12, alignItems:"center",
-                background: facturation.mode===m.id ? `${C.violet}18` : "#162547",
-                transition:"all 0.2s",
-              }}>
-                <div style={{ width:40, height:40, borderRadius:10, background:`${C.violet}15`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, flexShrink:0 }}>{m.icon}</div>
-                <div style={{ flex:1 }}>
-                  <div style={{ fontWeight:700, color:C.text, fontSize:14 }}>{m.label}</div>
-                  <div style={{ color:C.textSub, fontSize:12, marginTop:2 }}>{m.sub}</div>
-                </div>
-                <div style={{
-                  width:20, height:20, borderRadius:"50%",
-                  border:`2px solid ${facturation.mode===m.id ? C.violet : C.borderStrong}`,
-                  background: facturation.mode===m.id ? C.violet : "transparent",
-                  display:"flex", alignItems:"center", justifyContent:"center",
-                  flexShrink:0,
-                }}>
-                  {facturation.mode===m.id && <div style={{ width:8, height:8, borderRadius:"50%", background:C.white }} />}
-                </div>
-              </div>
-            ))}
-          </div>
-          {facturation.mode==="virement" && <IbanInput label="IBAN" placeholder="FR76 XXXX XXXX XXXX XXXX XXXX XXX" value={facturation.iban} onChange={e=>setFacturation({...facturation,iban:e.target.value.toUpperCase()})} />}
-
-          {/* CGU */}
-          <div style={{ background:"#0D1B3E", borderRadius:r, padding:"16px", marginBottom:14, border:`1px solid ${C.border}` }}>
-            <div style={{ fontWeight:700, color:C.text, fontSize:14, marginBottom:12 }}>📜 Documents légaux</div>
-            {[{label:"Conditions Générales d’Utilisation",icon:"📋"},{label:"Politique de confidentialité",icon:"🔒"},{label:"Politique de cookies",icon:"🍪"}].map((d,i)=>(
-              <div key={i} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"10px 0", borderBottom:i<2?`1px solid ${C.border}`:"none" }}>
-                <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-                  <span>{d.icon}</span>
-                  <span style={{ fontSize:13, color:C.text, fontWeight:600 }}>{d.label}</span>
-                </div>
-                <span style={{ color:C.violet, fontSize:12, fontWeight:700, cursor:"pointer" }}>Lire →</span>
-              </div>
-            ))}
-          </div>
-          <label style={{ display:"flex", gap:10, alignItems:"flex-start", cursor:"pointer", marginBottom:18 }}>
-            <input type="checkbox" checked={facturation.cgu} onChange={e=>setFacturation({...facturation,cgu:e.target.checked})} style={{ marginTop:3, accentColor:C.violet }} />
-            <span style={{ fontSize:13, color:C.textSub, lineHeight:1.6 }}>J'accepte les <strong style={{ color:C.violet }}>CGU</strong>, la <strong style={{ color:C.violet }}>Politique de confidentialité</strong> et je certifie que les informations fournies sont exactes.</span>
-          </label>
-        </>}
-
-        <Btn full onClick={step===TOTAL?onComplete:()=>setStep(s=>s+1)} disabled={!stepValid()} style={{ fontSize:16, padding:"17px" }}>
-          {step===TOTAL ? "Créer mon compte →" : "Continuer →"}
-        </Btn>
-      </div>
-    </div>
-  );
-}
-
 export function ContractScreen({ provider, amount, hours, date, missionId, onSign, onBack }) {
   const p = provider;
   if (!p) return null;
@@ -6353,7 +6304,7 @@ export function PayslipScreen({ provider, prestation, onBack }) {
 
           {/* Détails prestation */}
           <div style={{ marginBottom:14 }}>
-            <div style={{ fontSize:11, color:C.textSub, fontWeight:600, marginBottom:10 }}>DÉTAILS DE LA MISSION</div>
+            <div style={{ fontSize:11, color:C.textSub, fontWeight:600, marginBottom:10 }}>DÉTAILS DE LA PRESTATION</div>
             {[
               ["Client",m.client],["Prestation",m.role],["Date",m.date],["Durée",`${billedHours} heures`],["Lieu","Paris, France"],
             ].map(([l,v])=>(
@@ -7489,7 +7440,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                   La prestation devait commencer il y a {retard} min. Il n'a pas encore confirmé être sur place.
                   {peutAnnulerSansFrais
                     ? " Contactez-le, ou annulez sans aucun frais si vous ne souhaitez plus attendre — vous serez intégralement remboursé, frais de service compris."
-                    : ` Il a peut-être simplement oublié de pointer. Passé ${seuilAnnul} min de retard, vous pourrez annuler sans frais.`}
+                    : ` Il a peut-être simplement oublié de signaler son arrivée. Passé ${seuilAnnul} min de retard, vous pourrez annuler sans frais.`}
                 </div>
                 <div style={{ display:"flex", gap:10 }}>
                   <button onClick={()=>onNavigate?.("chat", { ...selected, _missionId: selected.id })}
@@ -7705,7 +7656,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
           })()}
           {(selected.status === "open" || selected.status === "needs_replacement") && (<>
           <p style={{ color:C.text, fontWeight:700, fontSize:14, marginBottom:12 }}>
-            {candidatures.length === 0 ? "Aucune proposition reçue" : `${candidatures.length} candidature${candidatures.length > 1 ? "s" : ""} reçue${candidatures.length > 1 ? "s" : ""}`}
+            {candidatures.length === 0 ? "Aucune proposition reçue" : `${candidatures.length} proposition${candidatures.length > 1 ? "s" : ""} reçue${candidatures.length > 1 ? "s" : ""}`}
           </p>
           {candidatures.map(c => (
             <div key={c.id} style={{ background:"#0D1B3E", borderRadius:14, padding:"14px", marginBottom:10, border:`1px solid ${c.status==="accepted"?C.success:c.status==="rejected"?"rgba(242,94,94,0.3)":C.border}` }}>
@@ -7842,7 +7793,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
             <div style={{ marginTop:12 }}>
               {selected.extra_hours_status === "pending" ? (
                 <div style={{ background:"rgba(240,180,41,0.08)", border:"1px solid rgba(240,180,41,0.35)", borderRadius:12, padding:"12px 14px", fontSize:13, color:C.accentGold }}>
-                  ⏳ {selected.extra_hours_portee === "commande" ? "Modification de la commande" : "Demande d'heures supp."} en attente de confirmation du prestataire
+                  ⏳ {selected.extra_hours_portee === "commande" ? "Modification de la commande" : "Demande de prestation supplémentaire"} en attente de confirmation du prestataire
                 </div>
               ) : selected.extra_hours_status === "accepte_presta" ? (() => {
                 // Le prestataire a accepté et chiffré. RIEN n'est appliqué tant
@@ -7889,14 +7840,14 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                   <>
                     {selected.extra_hours_status === "accepted" && (
                       <div style={{ background:"rgba(16,217,143,0.08)", border:"1px solid rgba(16,217,143,0.25)", borderRadius:12, padding:"12px 14px", fontSize:13, color:C.success, marginBottom:8 }}>
-                        ✅ {selected.extra_hours_portee === "commande" ? "Commande modifiée" : "Heures supplémentaires acceptées"}
+                        ✅ {selected.extra_hours_portee === "commande" ? "Commande modifiée" : "Prestation supplémentaire acceptée"}
                       </div>
                     )}
                     {(selected.extra_hours_status !== "accepted" || multiJours) && (
                       <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
                         {suppOuverte && (
                           <button onClick={() => ouvrir("jour")} style={{ width:"100%", padding:"12px", borderRadius:12, border:`1px solid rgba(240,180,41,0.4)`, background:"rgba(240,180,41,0.08)", color:C.accentGold, fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"inherit", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
-                            ⏱ {multiJours ? "Heures supplémentaires aujourd'hui" : "Demander des heures supplémentaires"}
+                            ⏱ {multiJours ? "Prestation supplémentaire aujourd'hui" : "Demander une prestation supplémentaire"}
                           </button>
                         )}
                         {commandeOuverte && (
@@ -8385,7 +8336,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                     </>
                   ) : (
                     <>
-                      <h3 style={{ color:C.text, fontSize:17, fontWeight:800, margin:"0 0 6px" }}>⏱ Heures supplémentaires{pd ? " aujourd'hui" : ""}</h3>
+                      <h3 style={{ color:C.text, fontSize:17, fontWeight:800, margin:"0 0 6px" }}>⏱ Prestation supplémentaire{pd ? " aujourd'hui" : ""}</h3>
                       <p style={{ color:C.textSub, fontSize:13, margin:"0 0 16px", lineHeight:1.5 }}>
                         Le prestataire devra confirmer la demande.
                         {pd && " Elle ne vaut que pour la journée en cours ; pour les journées à venir, modifiez la commande."}
@@ -10183,7 +10134,7 @@ export function MissionBroadcastScreen({ prestation, onChoose, onCancel: quitter
         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8, marginBottom:18 }}>
           {[
             { label:"Notifiés",   value:notifiedCount,   color:C.violet   },
-            { label:"Candidats",  value:accepted.length, color:C.success  },
+            { label:"Propositions",  value:accepted.length, color:C.success  },
             { label:"En attente", value:waiting,         color:C.textSub  },
           ].map(s=>(
             <div key={s.label} style={{ background:"#0D1B3E", borderRadius:12, padding:"12px 8px", textAlign:"center", border:`1px solid ${s.color}33` }}>

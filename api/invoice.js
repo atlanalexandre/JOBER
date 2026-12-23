@@ -131,7 +131,7 @@ export default async function handler(req, res) {
   const mission = missions[0];
 
   if (!mission) {
-    return res.status(404).send("<h1>Mission introuvable</h1>");
+    return res.status(404).send("<h1>Prestation introuvable</h1>");
   }
 
   // Double-check ownership (userId extracted from signed token)

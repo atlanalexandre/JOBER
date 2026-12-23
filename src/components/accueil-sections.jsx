@@ -360,7 +360,7 @@ export function SectionsAccueil({ onCommencer, onFaq, onContact, large = false }
             responsabilité civile professionnelle et sa pièce d'identité, contrôlées par notre équipe. Pour les {NB_METIERS_REGLEMENTES} métiers
             réglementés — sécurité, conduite, coiffure, sport… — nous exigeons aussi le diplôme ou la carte professionnelle.
           </Carte>
-          <Carte icone="💶" titre="Prix affiché = prix payé">
+          <Carte icone="💶" titre="Prix total affiché avant paiement">
             Le tarif du prestataire et nos frais de service sont affichés avant le paiement. Aucun supplément caché.
           </Carte>
           <Carte icone="🔒" titre="Votre argent est protégé">
@@ -398,7 +398,7 @@ export function SectionsAccueil({ onCommencer, onFaq, onContact, large = false }
             un indépendant sérieux a du mal à se faire connaître.
           </p>
           <p style={{ margin:0 }}>
-            Nous vérifions chaque prestataire, nous affichons le vrai prix et nous protégeons le paiement jusqu'au bout.
+            Nous vérifions chaque prestataire, nous affichons le prix total avant le paiement et nous protégeons le paiement jusqu'au bout.
             Notre conviction : un indépendant bien payé et un client bien protégé, c'est une relation qui dure.
           </p>
         </div>

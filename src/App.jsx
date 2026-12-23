@@ -19,7 +19,7 @@ import { SectionsAccueil, CasesRoles, CarrouselAccueil } from "./components/accu
 import { defilerVers } from "./lib/defiler.js";
 import { useEcranLarge } from "./lib/ecran-large.js";
 import { PrestaOnboarding, PrestaProfileEditScreen, PrestaDashboard, MicroEntrepriseScreen, InviterClientsScreen } from "./components/presta-screens.jsx";
-import { ContactSupportScreen, SettingsScreen, ResetPasswordScreen, HomeScreen, CatalogueScreen, SectorDetailScreen, SearchFiltersScreen, CVScreen, ProfileScreen, BookingScreen, TrackingScreen, ValidationScreen, ChatScreen, FavoritesScreen, FAQScreen, ReferralScreen, CalendarScreen, TeamBookingScreen, HowItWorksScreen, ClientOnboarding, ContractScreen, LegalScreen, PayslipScreen, MissionHistoryScreen, CashbackWalletScreen, NotificationsScreen, RatingScreen, DocUploadScreen, ClientProDocScreen, AbonnementPrestaScreen, MissionRequestScreen, MissionBroadcastScreen, OnboardingScreen, useProviders } from "./components/client-screens.jsx";
+import { ContactSupportScreen, SettingsScreen, ResetPasswordScreen, HomeScreen, CatalogueScreen, SectorDetailScreen, SearchFiltersScreen, CVScreen, ProfileScreen, BookingScreen, TrackingScreen, ValidationScreen, ChatScreen, FavoritesScreen, FAQScreen, ReferralScreen, CalendarScreen, TeamBookingScreen, HowItWorksScreen, ContractScreen, LegalScreen, PayslipScreen, MissionHistoryScreen, CashbackWalletScreen, NotificationsScreen, RatingScreen, DocUploadScreen, ClientProDocScreen, AbonnementPrestaScreen, MissionRequestScreen, MissionBroadcastScreen, OnboardingScreen, useProviders } from "./components/client-screens.jsx";
 setUseProviders(useProviders);
 
 export class ErrorBoundary extends Component {
@@ -992,7 +992,7 @@ function ResponsiveLayout({ children, screen, role, isLoggedIn, onNavigate, show
   }
 
   // Desktop layout
-  const showSidebar = isLoggedIn && !["splash","role","auth_client","auth_presta","how_client","how_presta","client_onboarding","presta_onboarding","presta_pending","pending_approval","bo_login","bo_dashboard","reset_password"].includes(screen);
+  const showSidebar = isLoggedIn && !["splash","role","auth_client","auth_presta","how_client","how_presta","presta_onboarding","presta_pending","pending_approval","bo_login","bo_dashboard","reset_password"].includes(screen);
 
   const isPreLogin = !["bo_login","bo_dashboard"].includes(screen) && !showSidebar;
 
@@ -1577,7 +1577,7 @@ export default function App() {
         setPaymentHours(8);
         setPaymentDate("");
         setPaymentDescription("");
-        const preLoginScreens = ["splash","role","auth_client","auth_presta","how_client","how_presta","client_onboarding","presta_onboarding","presta_pending","pending_approval","reset_password","bo_login","bo_dashboard"];
+        const preLoginScreens = ["splash","role","auth_client","auth_presta","how_client","how_presta","presta_onboarding","presta_pending","pending_approval","reset_password","bo_login","bo_dashboard"];
         // Calculé hors du updater : appeler un setState dans le updater d'un
         // autre le ferait exécuter deux fois en mode strict.
         setScreen(prev => {
@@ -1944,11 +1944,13 @@ export default function App() {
           onBack={()=>setScreen("role")} />}
 
       {/* Comment ca marche — uniquement pour les nouveaux inscrits */}
-      {screen==="how_client"        && <HowItWorksScreen role="client" onNext={()=>setScreen("client_onboarding")} onBack={()=>setScreen("auth_client")} />}
+      {/* « Suivant » menait à une fausse inscription (ClientOnboarding), qui demandait e-mail,
+          mot de passe et adresse de facturation sans rien enregistrer — supprimée le 22/12/2026.
+          La vraie inscription client est l'écran auth_client. */}
+      {screen==="how_client"        && <HowItWorksScreen role="client" onNext={()=>setScreen("auth_client")} onBack={()=>setScreen("auth_client")} />}
       {screen==="how_presta"        && <HowItWorksScreen role="prestataire" onNext={()=>setScreen("presta_onboarding")} onBack={()=>setScreen("auth_presta")} />}
 
       {/* Onboarding complet — uniquement pour les nouveaux */}
-      {screen==="client_onboarding" && <ClientOnboarding onComplete={()=>setScreen("home")} onBack={()=>setScreen("how_client")} />}
       {screen==="home"              && <HomeScreen onNavigate={navigate} notifCount={notifCount} />}
       {screen==="catalogue"         && <CatalogueScreen onNavigate={navigate} />}
       {screen==="sector_detail"     && <SectorDetailScreen sector={selectedSector} onNavigate={navigate} clientCoords={clientCoords} />}

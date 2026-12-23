@@ -45,7 +45,7 @@ describe("chaque mouvement est nommé", () => {
   });
 
   it("les heures supplémentaires, la série et l'abonnement", () => {
-    expect(natureDuPaiement({ metadata: { mission: M, type: "heures_supp" } })).toBe("Heures supplémentaires");
+    expect(natureDuPaiement({ metadata: { mission: M, type: "heures_supp" } })).toBe("Prestation supplémentaire");
     expect(natureDuPaiement({ metadata: { mission: M, type: "serie" } })).toBe("Réservation (série)");
     expect(natureDuPaiement({ metadata: { mission: M, serie: "hebdo" } })).toBe("Réservation (série)");
     expect(natureDuPaiement({ invoice: "in_1", metadata: {} })).toBe("Abonnement prestataire");

@@ -18,4 +18,11 @@ describe("prix total affiché avant paiement", () => {
     expect(lire("../components/auth.jsx")).not.toMatch(/le prix affiché est le vrai prix/);
     expect(lire("../components/ui.jsx")).not.toMatch(/Le prix affiché est le prix réel/);
   });
+  it("la page d'accueil et le message de parrainage (22/12/2026)", () => {
+    const accueil = lire("../components/accueil-sections.jsx");
+    expect(accueil).not.toMatch(/Prix affiché = prix payé|nous affichons le vrai prix/);
+    expect(accueil).toMatch(/titre="Prix total affiché avant paiement"/);
+    expect(lire("../components/client-screens.jsx")).not.toMatch(/le prix affiché est le prix payé/);
+  });
 });
+
