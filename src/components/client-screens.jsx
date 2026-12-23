@@ -7282,7 +7282,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
         mode="supplement"
         description={Number(paiementSupp.extra_hours_jours) > 1
           ? `Modification de commande : +${paiementSupp.extra_hours_requested} h × ${paiementSupp.extra_hours_jours} journées`
-          : `${paiementSupp.extra_hours_requested} h supplémentaire${Number(paiementSupp.extra_hours_requested) > 1 ? "s" : ""}`}
+          : `Prestation supplémentaire : ${paiementSupp.extra_hours_requested} h`}
         onBack={() => setPaiementSupp(null)}
         onSuccess={async (intentId) => {
           try {
@@ -7879,7 +7879,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                       💶 Prolongation à régler
                     </div>
                     <div style={{ color:C.textSub, fontSize:12, lineHeight:1.7 }}>
-                      Le prestataire accepte <strong style={{ color:C.text }}>{selected.extra_hours_requested} h</strong> supplémentaire{Number(selected.extra_hours_requested) > 1 ? "s" : ""}
+                      Le prestataire accepte la prestation supplémentaire de <strong style={{ color:C.text }}>{selected.extra_hours_requested} h</strong>
                       à <strong style={{ color:C.text }}>{Number(selected.extra_hours_tarif || 0).toFixed(2).replace(".", ",")} €/h</strong>
                       {nbJ > 1 ? <> sur chacune des <strong style={{ color:C.text }}>{nbJ} journées</strong> à venir</> : null}.
                       <br />Prestation {d.partPrestataire.toFixed(2).replace(".", ",")} € · frais de service {d.fraisService.toFixed(2).replace(".", ",")} €

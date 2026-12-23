@@ -1343,7 +1343,7 @@ export async function appliquerHeuresSupp({ missionId, paymentIntent, clientId, 
   if (mPresta) {
     await notifier({
         user_id: mPresta, type: "mission", title: "💶 Prolongation réglée",
-        body: `Le client a réglé les ${extraH} h supplémentaires. La prestation est prolongée, et le montant s'ajoute à votre versement.`, ref_id: missionId,
+        body: `Le client a réglé la prestation supplémentaire (${extraH} h). La prestation est prolongée, et le montant s'ajoute à votre versement.`, ref_id: missionId,
       }, SUPABASE_URL, headers).catch(e => console.error("[heures_supp] notification non envoyée :", e.message));
     sendPushToUser(mPresta, { title: "💶 Prolongation réglée", body: `${extraH} h supplémentaires confirmées.`, url: "/" }, SUPABASE_URL, headers).catch(e => console.error("[missions/confirmer_heures_supp] échec ignoré :", e?.message));
   }
@@ -6846,7 +6846,7 @@ export default async function handler(req, res) {
             title: portee?.portee === "commande" ? "✏️ Demande de modification de commande" : "⏱ Demande de prestation supplémentaire",
             body: portee?.portee === "commande"
               ? `Le client souhaite ajouter ${eh}h par jour sur les ${portee.jours} journée${portee.jours > 1 ? "s" : ""} à venir de la prestation. Acceptez ou refusez depuis l'application.`
-              : `Le client souhaite prolonger la prestation de ${eh}h supplémentaire${eh > 1 ? "s" : ""}${portee ? " aujourd'hui" : ""}. Acceptez ou refusez depuis l'application.`,
+              : `Le client souhaite prolonger la prestation de ${eh} h${portee ? " aujourd'hui" : ""}. Acceptez ou refusez depuis l'application.`,
             ref_id: mission_id,
           }, SUPABASE_URL, headers).catch(e => console.error("[missions/request_extra_hours] échec ignoré :", e?.message));
 
@@ -6867,7 +6867,7 @@ export default async function handler(req, res) {
                 subject: "⏱ Demande de prestation supplémentaire",
                 html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;background:#0A1628;color:#fff;padding:32px;border-radius:16px">
                   <h2 style="color:#A29BFE;margin:0 0 12px">⏱ Prestation supplémentaire demandée</h2>
-                  <p>Le client souhaite prolonger la prestation de <strong style="color:#fff">${eh}h supplémentaire${eh > 1 ? "s" : ""}</strong>.</p>
+                  <p>Le client souhaite prolonger la prestation de <strong style="color:#fff">${eh} h</strong>.</p>
                   <p style="margin-top:12px">Ouvrez l'application pour accepter ou refuser cette demande :</p>
                   <p style="margin-top:16px"><a href="${appUrl()}" style="display:inline-block;background:#10D98F;color:#fff;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:700;font-size:15px">Ouvrir ALANE</a></p>
                   <p style="margin-top:24px;color:rgba(255,255,255,0.5);font-size:12px">L'équipe ALANE · <a href="https://www.alane.fr" style="color:#7C6FE0;text-decoration:none;">www.alane.fr</a></p>
@@ -6880,7 +6880,7 @@ export default async function handler(req, res) {
         // Web push au prestataire
         sendPushToUser(mission.prestataire_id, {
           title: "⏱ Demande de prestation supplémentaire",
-          body: `Le client souhaite prolonger la prestation de ${eh}h supplémentaire${eh > 1 ? "s" : ""}. Acceptez ou refusez dans l'app.`,
+          body: `Le client souhaite prolonger la prestation de ${eh} h. Acceptez ou refusez dans l'app.`,
           url: "/",
         }, SUPABASE_URL, headers).catch(e => console.error("[missions/request_extra_hours] échec ignoré :", e?.message));
       }

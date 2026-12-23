@@ -4969,6 +4969,8 @@ non payées et les prestations refusées (déjà remboursées) se clôturent com
   intégralement le client des journées déjà faites, et le prestataire n'était payé de rien. Une
   série dont la première journée est passée, ou déjà pointée, est refusée (409
   `serie_commencee`) : elle se règle avec l'administration.
+  Depuis le 23/12/2026, l'écran du prestataire n'affiche plus le bouton « Annuler la prestation »
+  dans ce cas (il échouait à chaque fois) : il montre à la place l'adresse direction@alane.fr.
 - **une prestation commencée ne s'annule plus, quel que soit le nombre de jours, ni par le
   prestataire ni par le client** (relecture du 03/10/2026, `e2e/60`). Une journée pointée à 8 h
   et annulée à 14 h rendait tout au client et ne payait rien des six heures faites. Côté

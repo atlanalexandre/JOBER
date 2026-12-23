@@ -690,7 +690,7 @@ async function produireFacture(mission, userId, { supabaseUrl, serviceRoleKey })
     ? metier
     : heuresSupp > 0
       ? `${metier} — ${dureeTexte(hours - heuresSupp)} × ${eurTarif(tarifHoraire)} €/h`
-        + ` + ${dureeTexte(heuresSupp)} supplémentaires × ${eurTarif(tarifSupp)} €/h${suffixeJours}`
+        + ` + ${dureeTexte(heuresSupp)} ajoutées à la demande du client × ${eurTarif(tarifSupp)} €/h${suffixeJours}`
       : `${metier} — ${dureeTexte(hours)} × ${eurTarif(tarifHoraire)} €/h${suffixeJours}`;
   const ligneAjout = (ajoutJournees > 0
     ? ` + ${heuresAjoutees}h ajoutées à certaines journées (${eurTarif(ajoutJournees)} €)`
