@@ -235,6 +235,7 @@ function AbsenceModal({ mission, onClose, onDeclaree }) {
   const [choisi, setChoisi] = useState(possibles[0] || "");
   const [envoi, setEnvoi] = useState(false);
   const jourFr = (j) => new Date(`${j}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday:"long", day:"numeric", month:"long", timeZone:"Europe/Paris" });
+  const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const declarer = async () => {
     if (!choisi || envoi) return;
     if (!await showConfirm(`Déclarer votre absence le ${jourFr(choisi)} ? Cette journée sera remboursée au client et ne vous sera pas versée.`)) return;
@@ -273,9 +274,9 @@ function AbsenceModal({ mission, onClose, onDeclaree }) {
           <div style={{ display:"flex", flexDirection:"column", gap:6, marginBottom:16, maxHeight:"45vh", overflowY:"auto" }}>
             {possibles.map(j => (
               <button key={j} onClick={() => setChoisi(j)}
-                style={{ textAlign:"left", padding:"11px 12px", borderRadius:10, cursor:"pointer", fontFamily:"inherit", fontSize:13, textTransform:"capitalize",
+                style={{ textAlign:"left", padding:"11px 12px", borderRadius:10, cursor:"pointer", fontFamily:"inherit", fontSize:13,
                          border:`1px solid ${choisi===j ? C.violet : "rgba(255,255,255,0.12)"}`, background: choisi===j ? "rgba(124,111,224,0.15)" : "transparent", color:C.text }}>
-                {jourFr(j)}{j === aujourdHui ? " (aujourd'hui)" : ""}
+                {majuscule(jourFr(j))}{j === aujourdHui ? " (aujourd'hui)" : ""}
               </button>
             ))}
           </div>
