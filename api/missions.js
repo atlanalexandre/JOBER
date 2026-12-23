@@ -6121,6 +6121,7 @@ export default async function handler(req, res) {
       if (!mission_id || !isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
       let courant = mission_id;
       let arretees = 0;
+      let derniere = null;
       for (let i = 0; courant && i < 120; i++) {
         const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${courant}&client_id=eq.${caller.id}`, {
           method: "PATCH", headers: { ...headers, "Prefer": "return=representation" },
@@ -6136,6 +6137,7 @@ export default async function handler(req, res) {
           break;
         }
         arretees++;
+        derniere = rows[0];
         const fr = await fetch(`${SUPABASE_URL}/rest/v1/missions?parent_mission_id=eq.${courant}&select=id&limit=1`, { headers });
         const fils = await fr.json().catch(() => null);
         if (!fr.ok || !Array.isArray(fils)) {
@@ -6145,6 +6147,17 @@ export default async function handler(req, res) {
         courant = fils[0]?.id || null;
       }
       console.log(`[arreter_serie] ${caller.id} arrête la série de ${mission_id} (${arretees} prestation(s))`);
+      // Le prestataire venait chaque semaine : rien ne lui disait que la série
+      // s'arrêtait (revue du 23/12/2026). Les semaines déjà réservées restent
+      // prévues — seule leur annulation, avec ses règles, les retire.
+      if (derniere?.prestataire_id) {
+        await notifier({
+          user_id: derniere.prestataire_id, type: "mission", ref_id: derniere.id,
+          title: "Série hebdomadaire arrêtée",
+          body: `Le client a arrêté la série « ${derniere.metier || derniere.sector || "Prestation"} » : aucune nouvelle semaine ne vous sera proposée. `
+            + "Les prestations déjà réservées restent prévues.",
+        }, SUPABASE_URL, headers).catch(e => console.error("[arreter_serie] prestataire non prévenu :", e?.message));
+      }
       return res.status(200).json({ success: true, arretees });
     }
 

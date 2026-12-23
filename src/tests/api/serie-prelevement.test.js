@@ -194,6 +194,16 @@ describe("semaine suivante d'une série", () => {
     expect(a.notifications.some(n => /interrompue/.test(n.title || ""))).toBe(true);
   });
 
+  // Revue du 23/12/2026 : le prestataire n'en savait rien et se serait déplacé.
+  it("carte refusée : le prestataire est prévenu aussi, sans le motif", async () => {
+    const a = simuler({ stripeCreation: () => json({ error: { type: "card_error", decline_code: "insufficient_funds" } }, 402) });
+    await programmerOccurrenceSuivante(PARENT.id, "https://x", {});
+    const avis = a.notifications.find(n => n.user_id === PARENT.prestataire_id);
+    expect(avis?.title).toBe("Série hebdomadaire arrêtée");
+    expect(avis.body).toContain("Ne vous déplacez pas");
+    expect(avis.body).not.toMatch(/carte|paiement|débit/i);
+  });
+
   // Relecture du 30/09/2026 : rejouée, la requête trouvait parfois la première
   // encore en cours chez Stripe — prise pour « déjà programmée », la semaine
   // d'un client peut-être débité était supprimée.
