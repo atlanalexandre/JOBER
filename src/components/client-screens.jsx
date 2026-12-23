@@ -25,6 +25,7 @@ import { joursCouverts, premiereIndisponibilite } from "../../api/_creneaux.js";
 import { lireJsonAvecReprise } from "../lib/lecture.js";
 import { prestationsDuMois } from "../lib/planning.js";
 import { adresseAProposer, adresseComplete } from "../lib/adresse-facturation.js";
+import { libellePeriode } from "../lib/periode.js";
 import { StripePaymentScreen } from "./payment.jsx";
 
 // Un prestataire exerce-t-il dans ce secteur, ce métier ?
@@ -7332,7 +7333,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
             <div>
               <h2 style={{ color:C.white, fontSize:18, fontWeight:800, margin:"0 0 4px" }}>{selected.metier || sector?.label}</h2>
               <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
-                {selected.date && <span style={{ color:"rgba(255,255,255,0.6)", fontSize:12 }}>📅 {formatDateFr(selected.date)}</span>}
+                {selected.date && <span style={{ color:"rgba(255,255,255,0.6)", fontSize:12 }}>📅 {libellePeriode(selected, formatDateFr)}</span>}
                 {selected.started_at
                   ? <span style={{ color:"rgba(255,255,255,0.6)", fontSize:12 }}>🕐 {new Date(selected.started_at).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}</span>
                   : selected.heure_debut && <span style={{ color:"rgba(255,255,255,0.6)", fontSize:12 }}>🕐 {selected.heure_debut}</span>}
@@ -8584,7 +8585,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
             <div style={{ display:"flex", alignItems:"center", gap:10 }}>
               <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ fontWeight:700, color:C.text, fontSize:14 }}>{m.titre || m.metier || "Prestation"}</div>
-                <div style={{ color:C.textSub, fontSize:12, marginTop:2 }}>{fmtDate(m.date)}{m.heure_debut ? ` · ${m.heure_debut}` : ""}{m.ville ? ` · ${m.ville}` : ""}</div>
+                <div style={{ color:C.textSub, fontSize:12, marginTop:2 }}>{libellePeriode(m, fmtDate)}{m.heure_debut ? ` · ${m.heure_debut}` : ""}{m.ville ? ` · ${m.ville}` : ""}</div>
               </div>
               <span style={{ background:"rgba(242,166,94,0.2)", border:"1px solid rgba(242,166,94,0.45)", borderRadius:20, padding:"3px 9px", color:"#F2A65E", fontSize:10, fontWeight:800, flexShrink:0 }}>Litige en cours</span>
             </div>
