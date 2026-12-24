@@ -2997,6 +2997,8 @@ autant de fois que voulu, alors que la note pilote le classement du catalogue. L
 vérifie que l'auteur a pris part à la prestation, qu'elle est terminée, et qu'il n'a pas déjà
 donné son avis ; le destinataire est déduit de la prestation. `reviewee_provider_id` porte
 selon le sens le prestataire **ou** le client — le nom de la colonne est trompeur.
+Une prestation `closed` sans `started_at` — remboursée avant d'avoir commencé — ne se note pas
+(24/12/2026) : le prestataire n'était jamais venu, ou n'y était pour rien.
 
 **Les frais de service sont dus sur toute annulation à l'initiative du client**, quel que
 soit le délai — CGPS art. 8.1, « en principe retenus et non remboursables car ils couvrent des
@@ -6329,6 +6331,7 @@ mais ceux de la production ne sont que les modèles anglais d'origine de Supabas
 | `39` | Suspension d'un prestataire : ses prestations à venir |
 | `115` | Suspension d'un client : ses réservations à venir |
 | `116` | Reprise du cashback gagné sur une prestation remboursée — demande la migration `2026-12-24_missions_cashback_gagne.sql` |
+| `117` | Avis refusé sur une prestation remboursée avant d'avoir commencé |
 | `40` | Contestation bancaire reçue AVANT la clôture |
 | `41` | Courriel de confirmation de réservation |
 | `42` | Retrouver un compte par son adresse |

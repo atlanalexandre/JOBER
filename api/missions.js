@@ -6545,7 +6545,7 @@ export default async function handler(req, res) {
       }
       const texte = comment == null ? null : String(comment).trim().slice(0, 1000) || null;
 
-      const rmRes = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=client_id,prestataire_id,status`, { headers });
+      const rmRes = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=client_id,prestataire_id,status,started_at`, { headers });
       const rmData = await rmRes.json().catch(() => []);
       const rm = Array.isArray(rmData) && rmData[0];
       if (!rm) return res.status(404).json({ error: "Prestation introuvable" });
@@ -6555,6 +6555,12 @@ export default async function handler(req, res) {
       if (!estClient && !estPresta) return res.status(403).json({ error: "Vous n'avez pas pris part à cette prestation." });
       if (!["completed", "closed"].includes(rm.status)) {
         return res.status(400).json({ error: "Vous pourrez déposer votre avis une fois la prestation terminée." });
+      }
+      // « closed » couvre aussi une prestation remboursée AVANT d'avoir commencé
+      // (back-office, remboursement Stripe) : le prestataire n'est jamais venu,
+      // ou n'y est pour rien — un avis n'a rien à juger (revue du 24/12/2026).
+      if (rm.status === "closed" && !rm.started_at) {
+        return res.status(400).json({ error: "Cette prestation n'a pas eu lieu : elle ne peut pas recevoir d'avis." });
       }
       const destinataire = estClient ? rm.prestataire_id : rm.client_id;
       if (!destinataire) return res.status(400).json({ error: "Aucun destinataire pour cet avis." });
