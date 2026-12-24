@@ -73,6 +73,8 @@ import { noterPropositions } from "./_propositions.js";
 import { programmerOccurrenceSuivante } from "./_recurrence.js";
 import { ecrireVerifie, resumeErreur } from "./_ecriture.js";
 import { joursAbsents, estAbsent, joursAuQuota, montantsAbsence, refusAbsence, lireJoursAbsents } from "./_absences.js";
+import { refusReport, demandeDeReport, champsDuReport, prestationReportee, reportEnAttente, reportEchu, libelleReport, lireReports, premierJour } from "./_report.js";
+import { porteHeuresAjoutees } from "./_modification.js";
 import { joursCouverts, conflitDeCreneau, premierJourEnConflit, filtrePeriode } from "./_creneaux.js";
 import { rembourserAjoutsNonFaits, paiementsHeuresSupp } from "./_remboursement_bo.js";
 import { lirePosition, constatArrivee, libelleConstat } from "./_localisation.js";
@@ -4746,6 +4748,102 @@ export default async function handler(req, res) {
     // client la signale le jour même, passé un délai. La journée est rendue au
     // client — son prix et sa part des frais —, ni versée, ni facturée, ni
     // comptée au quota. Règles et calculs : api/_absences.js.
+    // ── Report de date par le client (décision du 23/12/2026, api/_report.js) ──
+    //
+    // Le client demande UN report, plus de 24 h avant le début, vers une date
+    // dans les 30 jours ; le prestataire accepte ou refuse. Sans réponse avant
+    // l'échéance, la demande tombe (tâche planifiée) et la date ne change pas.
+    // Rien n'est débité ni remboursé : seules la date et l'heure changent.
+    if (action === "demander_report" || action === "repondre_report") {
+      const caller = await verifyUser(req, SUPABASE_URL, SERVICE_ROLE_KEY);
+      if (!caller) return res.status(401).json({ error: "Non authentifié" });
+      const { mission_id } = payload;
+      if (!mission_id || !isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
+      const mr = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}`
+        + "&select=id,client_id,prestataire_id,status,date,date_debut,date_fin,heure_debut,hours,started_at,arrived_at,metier,sector,titre,heures_ajoutees_detail,extra_hours_appliquees,extra_hours_status", { headers });
+      const ml = await mr.json().catch(() => null);
+      const lue = Array.isArray(ml) && ml[0];
+      if (!mr.ok || !lue) return res.status(404).json({ error: "Prestation introuvable" });
+      const reports = await lireReports([mission_id], SUPABASE_URL, headers, action);
+      if (!reports.has(mission_id)) {
+        return res.status(503).json({ error: "Le report de date n'est pas encore disponible. Écrivez à direction@alane.fr." });
+      }
+      const m = { ...lue, ...reports.get(mission_id) };
+      const label = m.titre || m.metier || m.sector || "Prestation";
+      const avant = libelleReport({ date: premierJour(m), heure_debut: m.heure_debut });
+
+      if (action === "demander_report") {
+        if (m.client_id !== caller.id) return res.status(403).json({ error: "Non autorisé" });
+        if (porteHeuresAjoutees(m)) {
+          return res.status(409).json({ error: "Des heures ont été ajoutées à cette prestation : écrivez à direction@alane.fr pour la reporter." });
+        }
+        const refus = refusReport(m, payload);
+        if (refus) return res.status(409).json({ error: refus });
+        const demande = demandeDeReport(m, payload);
+        // Le prestataire est-il libre ? Vérifié ici pour prévenir le client
+        // tout de suite, et de nouveau quand le prestataire accepte.
+        if (m.prestataire_id) {
+          const conflit = await checkPrestaireConflict(m.prestataire_id, prestationReportee(m, demande), SUPABASE_URL, headers, mission_id);
+          if (conflit) return res.status(409).json({ error: "Votre prestataire a déjà une prestation à cette date : choisissez-en une autre." });
+        }
+        const w = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&status=eq.assigned&started_at=is.null&report_demande=is.null&reports_faits=eq.0`, {
+          method: "PATCH", headers: { ...headers, "Prefer": "return=representation" },
+          body: JSON.stringify({ report_demande: demande }),
+        });
+        const wl = await w.json().catch(() => null);
+        if (!w.ok) {
+          console.error(`[demander_report] ${mission_id} : demande NON enregistrée (${w.status}) ${JSON.stringify(wl).slice(0, 200)}`);
+          return res.status(500).json({ error: "La demande n'a pas pu être enregistrée. Réessayez." });
+        }
+        if (!Array.isArray(wl) || wl.length === 0) {
+          return res.status(409).json({ error: "La prestation a changé entre-temps : rechargez la page." });
+        }
+        const apres = libelleReport(demande);
+        const limite = new Date(demande.echeance).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+        if (m.prestataire_id) {
+          await notifier({ user_id: m.prestataire_id, type: "mission", ref_id: mission_id,
+            title: "📅 Demande de report",
+            body: `Le client demande à reporter « ${label} » du ${avant} au ${apres}. Vous êtes libre d'accepter ou de refuser, depuis vos prestations, avant le ${limite}. Sans réponse, la prestation reste prévue à sa date.` },
+            SUPABASE_URL, headers).catch(e => console.error("[demander_report] prestataire non prévenu :", e?.message));
+        }
+        return res.status(200).json({ success: true, report_demande: demande });
+      }
+
+      // repondre_report — le prestataire
+      if (m.prestataire_id !== caller.id) return res.status(403).json({ error: "Non autorisé" });
+      const r = reportEnAttente(m);
+      if (!r) return res.status(409).json({ error: "Aucune demande de report en attente." });
+      const accepte = payload.reponse === "accept";
+      if (!accepte && payload.reponse !== "refuse") return res.status(400).json({ error: "Réponse invalide" });
+      if (reportEchu(r)) {
+        return res.status(409).json({ error: "Le délai de réponse est dépassé : la prestation reste prévue à sa date." });
+      }
+      if (accepte) {
+        if (m.status !== "assigned" || m.started_at || m.arrived_at) {
+          return res.status(409).json({ error: "La prestation n'est plus reportable." });
+        }
+        const conflit = await checkPrestaireConflict(caller.id, prestationReportee(m, r), SUPABASE_URL, headers, mission_id);
+        if (conflit) return res.status(409).json({ error: "Vous avez déjà une prestation sur ce créneau : refusez le report, ou libérez-vous d'abord." });
+      }
+      const w = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&status=eq.assigned&started_at=is.null&report_demande=not.is.null`, {
+        method: "PATCH", headers: { ...headers, "Prefer": "return=representation" },
+        body: JSON.stringify(accepte ? champsDuReport(m, r) : { report_demande: null }),
+      });
+      const wl = await w.json().catch(() => null);
+      if (!w.ok || !Array.isArray(wl) || wl.length === 0) {
+        console.error(`[repondre_report] ${mission_id} : réponse NON enregistrée (${w.status}) ${JSON.stringify(wl).slice(0, 200)}`);
+        return res.status(409).json({ error: "La réponse n'a pas pu être enregistrée — la prestation a peut-être changé. Rechargez la page." });
+      }
+      const apres = libelleReport(r);
+      await notifier({ user_id: m.client_id, type: "mission", ref_id: mission_id,
+        title: accepte ? "📅 Report accepté" : "📅 Report refusé",
+        body: accepte
+          ? `Votre prestataire a accepté le report de « ${label} » : elle aura lieu le ${apres}.`
+          : `Votre prestataire ne peut pas assurer « ${label} » le ${apres}. La prestation reste prévue le ${avant}. Vous pouvez l'annuler aux conditions habituelles si cette date ne vous convient plus.` },
+        SUPABASE_URL, headers).catch(e => console.error("[repondre_report] client non prévenu :", e?.message));
+      return res.status(200).json({ success: true, accepte });
+    }
+
     if (action === "declarer_absence") {
       const caller = await verifyUser(req, SUPABASE_URL, SERVICE_ROLE_KEY);
       if (!caller) return res.status(401).json({ error: "Non authentifié" });
@@ -6553,6 +6651,10 @@ export default async function handler(req, res) {
         } catch (e) {
           console.error("[my_missions] journées absentes illisibles :", e.message);
         }
+        // La demande de report en attente (api/_report.js), lue à part pour la
+        // même raison.
+        const reports = await lireReports(assigned.map(m => m.id), SUPABASE_URL, headers, "my_missions");
+        for (const m of assigned) Object.assign(m, reports.get(m.id) || {});
       }
       const pendingList = Array.isArray(pending) ? pending : [];
       const nowIso = new Date().toISOString();

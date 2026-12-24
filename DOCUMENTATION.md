@@ -341,6 +341,11 @@ L'écran d'interruption propose donc deux issues, la moins destructrice par déf
 Sur une prestation d'une seule date — de très loin le cas courant — les deux reviennent au
 même, et le choix n'est pas proposé.
 
+**`missions.report_demande`** (jsonb, vide par défaut) et **`missions.reports_faits`** (entier,
+`0` par défaut), migration `2026-12-23_missions_report_date.sql`, écrites par le serveur seulement :
+la demande de report de date en attente de réponse du prestataire, et le nombre de reports acceptés
+(un seul). Voir §6 « Report de date par le client ».
+
 **`missions.jours_absents`** (jsonb, `NOT NULL DEFAULT '[]'`, migration
 `2026-12-23_missions_jours_absents.sql`, écrite par le serveur seulement) : les journées d'une
 série déclarées absentes, une entrée `{ jour, par, prix, frais, ajouts, le }` par journée. Voir
@@ -4937,6 +4942,27 @@ critère utile serait « écriture d'argent ou de statut dont le résultat est j
    prévue reste en base : l'action `dispute` laissait contester jusqu'à cette date + 48 h, sur
    un argent déjà versé. La fenêtre se ferme maintenant au plus tard à `payout_due_at`.
 
+### Report de date par le client
+
+Décision du propriétaire du projet du 23/12/2026 (`api/_report.js`, `e2e/113`, CGPS art. 8.1 bis).
+Avant, changer de date imposait d'annuler — frais de service perdus — puis de réserver à nouveau.
+
+- **Qui, quand** : le client, sur une prestation `assigned`, ni pointée ni démarrée, **plus de 24 h**
+  avant son début, vers une date à partir de demain et **au plus 30 jours** après la date initiale.
+  **Un seul** report par réservation (`reports_faits`). Refusé si des heures ont été ajoutées
+  (`porteHeuresAjoutees`) : l'équipe s'en charge.
+- **Demande** (`demander_report`) : le créneau du prestataire est vérifié, puis `report_demande`
+  `{ date, heure_debut, demande_le, echeance }` est écrit sous condition (aucune autre demande,
+  aucun report déjà fait). Le prestataire est prévenu. Échéance : 24 h.
+- **Réponse** (`repondre_report`, prestataire seulement) : « accepter » revérifie le créneau, puis
+  écrit date, heure, période décalée (`periodeDecalee`), `reports_faits + 1` ; « refuser » efface la
+  demande. Le client est prévenu dans les deux cas.
+- **Sans réponse** : la tâche planifiée (`expirerReports`, toutes les 2 h) efface la demande échue et
+  prévient le client ; la prestation reste à sa date.
+- **Argent** : aucun mouvement. À moins de 24 h, pas de report : l'annulation tardive s'applique
+  (prix remboursé, frais retenus) — l'équivalent d'un « report avec frais retenus ».
+- **Colonnes** `report_demande` et `reports_faits` (§4), lues à part (`lireReports`) : rien ne casse
+  avant la migration, la demande répond seulement 503.
 ### Arrêt par le prestataire en pleine journée
 
 Décision du propriétaire du projet du 23/12/2026 (`e2e/112`). Un prestataire malade ou blessé

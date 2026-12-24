@@ -12,6 +12,7 @@ import { fenetrePointage, fenetrePartagePosition, finPrestationMs, dateDuJourFr 
 import { joursCouverts } from "../../api/_creneaux.js";
 import { libellePeriode } from "../lib/periode.js";
 import { joursAbsents } from "../../api/_absences.js";
+import { libelleReport } from "../../api/_report.js";
 import { prixHeuresSupp, joursFactures, tarifSuppFixe } from "../../api/_heures_supp.js";
 import { nombreDeJours } from "../../api/_montant.js";
 import { manquesCv, metiersSansExperience, nettoyerCv, CV_LIMITES } from "../../api/_cv.js";
@@ -3629,6 +3630,32 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                         🔄 Me faire remplacer
                       </button>
                     )
+                  )}
+                  {/* Demande de report du client (23/12/2026) : le prestataire est
+                      libre d'accepter ou de refuser. */}
+                  {m.report_demande && m.report_demande.date && (
+                    <div style={{ marginTop:8, padding:"12px", borderRadius:10, background:"rgba(124,111,224,0.08)", border:"1px solid rgba(124,111,224,0.35)" }}>
+                      <div style={{ color:C.text, fontSize:12, fontWeight:700, marginBottom:4 }}>📅 Le client demande un report</div>
+                      <div style={{ color:C.textSub, fontSize:12, lineHeight:1.5, marginBottom:10 }}>
+                        Nouvelle date proposée : <strong style={{ color:C.text }}>{libelleReport(m.report_demande)}</strong>. Vous êtes libre d'accepter ou de refuser ; sans réponse, la prestation reste prévue à sa date.
+                      </div>
+                      <div style={{ display:"flex", gap:8 }}>
+                        {["refuse", "accept"].map(rep => (
+                          <button key={rep} onClick={async()=>{
+                            const { data:{ session } } = await supabase.auth.getSession();
+                            try {
+                              const r = await fetch("/api/missions", { method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token||""}`}, body: JSON.stringify({ action:"repondre_report", mission_id:m.id, reponse:rep }) });
+                              const j = await r.json().catch(()=>({}));
+                              if (!r.ok) { showToast(j.error || "La réponse n'a pas pu être enregistrée.", "error"); return; }
+                              showToast(rep === "accept" ? "Report accepté : le client est prévenu." : "Report refusé : la prestation reste à sa date.", "success");
+                              loadPending();
+                            } catch { showToast("Réponse impossible — vérifiez votre connexion.", "error"); }
+                          }} style={{ flex:1, padding:"9px", borderRadius:9, border: rep === "accept" ? "none" : `1px solid ${C.border}`, background: rep === "accept" ? C.violet : "transparent", color: rep === "accept" ? "#fff" : C.textSub, fontWeight:700, fontSize:12, cursor:"pointer", fontFamily:"inherit" }}>
+                            {rep === "accept" ? "Accepter" : "Refuser"}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   )}
                   {/* Série commencée : une journée à venir peut être déclarée absente
                       (23/12/2026). Avant le début, le remplacement et l'annulation

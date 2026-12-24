@@ -27,6 +27,7 @@ import { prestationsDuMois } from "../lib/planning.js";
 import { adresseAProposer, adresseComplete } from "../lib/adresse-facturation.js";
 import { libellePeriode } from "../lib/periode.js";
 import { arriveeSignaleeATemps } from "../../api/_annulation.js";
+import { libelleReport, REPORT_MAX_JOURS } from "../../api/_report.js";
 import { StripePaymentScreen } from "./payment.jsx";
 
 // Un prestataire exerce-t-il dans ce secteur, ce métier ?
@@ -6651,6 +6652,11 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
   const [prestaDetails, setPrestaDetails] = useState(null); // { initials, avgRating }
   const [prestaHistoire, setPrestaHistoire] = useState([]);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  // Report de date (23/12/2026)
+  const [showReport, setShowReport] = useState(false);
+  const [reportDate, setReportDate] = useState("");
+  const [reportHeure, setReportHeure] = useState("");
+  const [reportEnvoi, setReportEnvoi] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [showStopConfirm, setShowStopConfirm] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -7110,6 +7116,31 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
       setSelected(prev => prev?.id === missionId ? { ...prev, status: "closed" } : prev);
       showToast("Prestation clôturée.");
     } catch(e) { showToast(e.message || "Erreur lors de la fermeture. Réessayez."); }
+  };
+
+  const envoyerReport = async () => {
+    if (!selected || reportEnvoi) return;
+    if (!reportDate) { showToast("Choisissez la nouvelle date.", "error"); return; }
+    setReportEnvoi(true);
+    try {
+      const { data: sd } = await supabase.auth.getSession();
+      const token = sd?.session?.access_token;
+      const r = await fetch("/api/missions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(token ? { "Authorization": `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ action: "demander_report", mission_id: selected.id, date: reportDate, heure_debut: reportHeure }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { showToast(j.error || "La demande n'a pas pu être envoyée.", "error"); return; }
+      setSelected(prev => prev ? { ...prev, report_demande: j.report_demande } : prev);
+      setMissions(ms => ms.map(m => m.id === selected.id ? { ...m, report_demande: j.report_demande } : m));
+      setShowReport(false);
+      showToast("Demande envoyée : votre prestataire va vous répondre.", "success");
+    } catch (e) {
+      showToast(e.message || "La demande n'a pas pu être envoyée. Réessayez.", "error");
+    } finally {
+      setReportEnvoi(false);
+    }
   };
 
   const handleCancel = async () => {
@@ -8189,6 +8220,26 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
             const prorata  = billedH * Number(selected.tarif_horaire || 0);
 
             return (<>
+              {/* Report de date (décision du 23/12/2026, api/_report.js) : une
+                  fois, plus de 24 h avant, vers une date dans les 30 jours ;
+                  effectif si le prestataire accepte. */}
+              {selected.status === "assigned" && !selected.started_at && !selected.arrived_at && (() => {
+                const enAttente = selected.report_demande && selected.report_demande.date;
+                if (enAttente) return (
+                  <div style={{ marginTop:10, padding:"11px 14px", borderRadius:10, background:"rgba(124,111,224,0.08)", border:"1px solid rgba(124,111,224,0.3)", color:C.textSub, fontSize:12, lineHeight:1.5 }}>
+                    📅 Report demandé au <strong style={{ color:C.text }}>{libelleReport(selected.report_demande)}</strong> — en attente de la réponse du prestataire. Sans réponse, la prestation reste prévue à sa date.
+                  </div>
+                );
+                const debutMs = mStart ? mStart.getTime() : null;
+                if ((Number(selected.reports_faits) || 0) >= 1 || !debutMs || debutMs - now2 < 24 * 3600000) return null;
+                return (
+                  <button onClick={()=>{ setReportDate(""); setReportHeure(String(selected.heure_debut || "").slice(0, 5)); setShowReport(true); }}
+                    style={{ width:"100%", marginTop:10, padding:"11px", borderRadius:10, border:`1px solid ${C.violet}55`, background:"transparent", color:C.violet, fontWeight:700, fontSize:13, cursor:"pointer", fontFamily:"inherit" }}>
+                    📅 Reporter la date
+                  </button>
+                );
+              })()}
+
               {/* Prestation pas encore démarrée : annulation classique */}
               {/* « Remplaçant recherché » aussi : le client n'y pouvait qu'attendre
                   l'heure de début, alors que le serveur accepte l'annulation — et
@@ -8208,6 +8259,33 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
               )}
 
               {/* Modal annulation classique */}
+              {showReport && (() => {
+                const j0 = String(selected.date || selected.date_debut || "").slice(0, 10);
+                const plus = (j, n) => { const d = new Date(`${j}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+                const demain = plus(new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }).format(new Date()), 1);
+                return (
+                <div style={{ position:"fixed", overflowY:"auto", inset:0, background:"rgba(0,0,0,0.75)", zIndex:9000, display:"flex", alignItems:"safe flex-end", justifyContent:"safe center" }}>
+                  <div style={{ background:"#0D1B3E", borderRadius:"20px 20px 0 0", padding:"28px 22px 36px", width:"100%", maxWidth:480 }}>
+                    <div style={{ fontWeight:800, color:C.text, fontSize:17, marginBottom:8 }}>📅 Reporter la date</div>
+                    <div style={{ color:C.textSub, fontSize:13, lineHeight:1.6, marginBottom:16 }}>
+                      Un seul report est possible, gratuit, jusqu'à {REPORT_MAX_JOURS} jours après la date prévue. Votre prestataire est libre d'accepter ou non ; s'il refuse ou ne répond pas, la prestation reste prévue à sa date.
+                    </div>
+                    <label style={{ display:"block", color:C.textSub, fontSize:12, marginBottom:6 }}>Nouvelle date</label>
+                    <input type="date" value={reportDate} min={demain} max={plus(j0, REPORT_MAX_JOURS)} onChange={e=>setReportDate(e.target.value)}
+                      style={{ width:"100%", boxSizing:"border-box", padding:"12px", borderRadius:10, border:`1px solid ${C.border}`, background:"rgba(255,255,255,0.05)", color:C.text, fontSize:16, fontFamily:"inherit", marginBottom:12 }} />
+                    <label style={{ display:"block", color:C.textSub, fontSize:12, marginBottom:6 }}>Heure de début</label>
+                    <input type="time" value={reportHeure} onChange={e=>setReportHeure(e.target.value)}
+                      style={{ width:"100%", boxSizing:"border-box", padding:"12px", borderRadius:10, border:`1px solid ${C.border}`, background:"rgba(255,255,255,0.05)", color:C.text, fontSize:16, fontFamily:"inherit", marginBottom:18 }} />
+                    <div style={{ display:"flex", gap:10 }}>
+                      <button onClick={()=>setShowReport(false)} style={{ flex:1, padding:"12px", borderRadius:10, border:`1px solid ${C.border}`, background:"transparent", color:C.textSub, fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"inherit" }}>Retour</button>
+                      <button onClick={envoyerReport} disabled={reportEnvoi} style={{ flex:2, padding:"12px", borderRadius:10, border:"none", background:C.violet, color:"#fff", fontWeight:800, fontSize:14, cursor:reportEnvoi?"default":"pointer", fontFamily:"inherit" }}>
+                        {reportEnvoi ? "Envoi…" : "Demander le report"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                );
+              })()}
               {showCancelConfirm && (
                 <div style={{ position:"fixed", overflowY:"auto", inset:0, background:"rgba(0,0,0,0.75)", zIndex:9000, display:"flex", alignItems:"safe flex-end", justifyContent:"safe center" }}>
                   <div style={{ background:"#0D1B3E", borderRadius:"20px 20px 0 0", padding:"28px 22px 36px", width:"100%", maxWidth:480 }}>
