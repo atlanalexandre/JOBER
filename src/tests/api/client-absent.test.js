@@ -65,6 +65,8 @@ describe("branchements", () => {
     expect(cron).toContain("started_at,arrived_at,arrival_delay_minutes,arrivee_localisation,identite_statut`");
     expect(cron).toContain('arriveeSignaleeATemps({ ...m, status: "assigned" })');
     expect(cron).toContain("Prestation non démarrée ⚠️");
+    // Le prestataire suit la même règle que le client et que le serveur.
+    expect(cron).toContain('const arrive = arriveeSignaleeATemps({ ...m, status: "assigned" });');
     expect(cron).toContain("Votre prestataire a signalé son arrivée sur place");
   });
 });

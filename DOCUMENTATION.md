@@ -1244,8 +1244,11 @@ elle comptait des **prestations** (`assigned` ou `pending_acceptance`, y compris
 accepte), alors que le quota se compte en **jours** (CGPS 6B.2). Constaté en recette : à un jour
 restant sur deux, une prestation d'un jour était refusée ; à deux jours restants, une série de dix
 jours passait. Le quota se calcule désormais dans `quotaMensuelAtteint()` (`api/missions.js`) :
-`limite − missions_completed_month − jours des prestations déjà acceptées ≥ jours de la prestation
-à accepter`. Les trois chemins d'acceptation (prestataire, lien de l'e-mail, reprise d'une demande)
+**mois par mois** (relecture du 24/12/2026, `verdictQuotaParMois`) : pour chaque mois civil que
+touche la prestation à accepter, `limite − jours des prestations déjà acceptées tombant ce mois-là −
+(missions_completed_month si c'est le mois en cours) ≥ jours de la prestation dans ce mois`. Compter
+toutes les prestations acceptées dans le mois en cours faisait qu'une série de janvier, acceptée en
+décembre, bloquait décembre. Les trois chemins d'acceptation (prestataire, lien de l'e-mail, reprise d'une demande)
 et l'acceptation d'une proposition par le client l'utilisent ; `refresh_plan` renvoie
 `jours_utilises`, que le compteur de l'écran affiche (`src/tests/api/quota-en-jours.test.js`,
 `e2e/111`). La supprimer de la base reste à décider (règle 2.4).
@@ -4696,7 +4699,7 @@ propriétaire du projet, 23/12/2026) → `cancel_client` refuse (409
 `arrivee_signalee`) **avant tout remboursement**, et `dispute` accepte ce cas comme celui de la fin
 confirmée. Le litige gèle le versement ; l'équipe tranche (« verser » paie la durée prévue). Une
 arrivée signalée **après** le seuil reste une défaillance : l'annulation sans frais demeure. Les
-messages de la tâche planifiée ne disent plus « arrivée non signalée » à qui l'a signalée
+messages de la tâche planifiée ne disent plus « arrivée non signalée » à qui l'a signalée ; depuis le 24/12/2026, le message au prestataire suit lui aussi `arriveeSignaleeATemps()` (arrivée prouvée), et distingue l'arrivée non signalée de l'arrivée non confirmée sur place
 (« Prestation non démarrée ⚠️ » ; au client : « votre prestataire a signalé son arrivée sur
 place »), et l'écran du client propose « Non, elle n'a pas eu lieu », qui ouvre le signalement.
 
@@ -4960,8 +4963,37 @@ Avant, changer de date imposait d'annuler — frais de service perdus — puis d
   (prix remboursé, frais retenus) — l'équivalent d'un « report avec frais retenus ».
 - **Colonnes** `report_demande` et `reports_faits` (§4), lues à part (`lireReports`) : rien ne casse
   avant la migration, la demande répond seulement 503.
+### Arrêt par le prestataire en pleine journée
+
+Décision du propriétaire du projet du 23/12/2026 (`e2e/112`). Un prestataire malade ou blessé
+n'avait aucun moyen d'arrêter : ni confirmer une fin anticipée, ni annuler une prestation commencée.
+Le bouton « ⏹ Je dois arrêter maintenant » appelle `cancel_in_progress` avec `par: "prestataire"`,
+qui reprend tout le calcul de l'interruption par le client, avec trois différences :
+
+- les heures du jour sont celles réellement faites, **au quart d'heure inférieur** (l'arrondi à
+  l'heure entamée est une règle d'annulation par le client, CGPS 8.1) ;
+- le client récupère aussi les **frais de service de la part non faite**, au prorata des heures
+  prévues (`fraisRendus`), et `montant_total` baisse d'autant ;
+- sur une série, **seule la journée en cours** s'arrête ; les suivantes se signalent comme non
+  assurées, et l'arrêt de toute la série passe par l'équipe.
+
+C'est le client qui est prévenu (« Prestation arrêtée par le prestataire »), pas le prestataire.
+Règle écrite dans les CGPS, art. 8.2.
 
 ### Absence d'une journée sur une prestation de plusieurs jours
+
+**Relecture du 24/12/2026** (`src/tests/api/journees-non-assurees-solidite.test.js`) :
+- le client ne signale la journée que **pendant son créneau** (après le seuil, avant la fin) et
+  jamais une fois la fin confirmée par le prestataire — sinon c'est un litige ;
+- l'écriture est conditionnée à la ligne lue (`heures_perdues`, `montant_total`) : deux journées
+  signalées au même instant ne s'écrasent plus ; le retour arrière ne touche que sa propre écriture ;
+- un recrédit du portefeuille refusé n'est plus pris pour un recrédit ;
+- on annonce ce qui est **réellement** remboursé (plafonné à ce que la carte a payé) ; le manque
+  ouvre un ticket « [Interne] Journée non assurée » pour l'équipe ;
+- le remboursement Stripe porte `metadata[alane_frais_rendus]` : le dénouement d'un litige
+  (`api/_resolution.js`) ne retire plus ces frais une seconde fois ;
+- la validation automatique et la validation forcée excluent les journées non assurées du palier de
+  cashback, comme la validation par le client.
 
 Règle écrite dans les CGPS (art. 8.2, version du 23/12/2026) : la journée non assurée est remboursée
 au client, frais de service correspondants compris ; les autres journées sont maintenues. À l'écran,

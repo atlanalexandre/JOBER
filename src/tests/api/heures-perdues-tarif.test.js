@@ -13,6 +13,6 @@ describe("heures perdues : déduction = remboursement", () => {
   });
   it("le remboursement de l'interruption utilise le même tarif", () => {
     const src = lireSource(new URL("../../../api/missions.js", import.meta.url), "utf8");
-    expect(src).toMatch(/const refundAmount = Math\.max\(0, Math\.round\(heuresPerduesAjoutees \* tarifHoraire \* 100\) \/ 100\);/);
+    expect(src).toMatch(/const refundAmount = Math\.max\(0, Math\.round\(\(heuresPerduesAjoutees \* tarifHoraire \+ fraisRendus\) \* 100\) \/ 100\);/);
   });
 });

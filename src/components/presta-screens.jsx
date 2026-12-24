@@ -3687,9 +3687,41 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                       affiché et échouait à chaque fois (revue du 23/12/2026). On
                       montre directement la marche à suivre à la place. */}
                   {!m.validation_prestataire && !(finPrestationMs(m) && Date.now() > finPrestationMs(m)) && (startedAtMap[m.id] || (nombreDeJours(m) > 1 && dateDuJourFr() > String(m.date_debut || m.date || "").slice(0, 10))) && (
-                    <div style={{ marginTop:8, color:C.textMuted, fontSize:11, lineHeight:1.5, textAlign:"center" }}>
-                      Pour arrêter {nombreDeJours(m) > 1 ? "cette série" : "cette prestation"} en cours, écrivez à direction@alane.fr — ce que vous avez déjà fait vous reste dû.
-                    </div>
+                    <>
+                      {/* Arrêt par le prestataire (malade, blessé, empêché) — décision
+                          du 23/12/2026 : les heures faites lui sont payées, le reste
+                          est rendu au client, frais de service de cette part compris.
+                          Sur une série, seule la journée en cours s'arrête. */}
+                      {(() => {
+                        const auj = dateDuJourFr();
+                        const jours = joursCouverts(m);
+                        const aujourdhuiPrevu = jours.includes(auj) && !joursAbsents(m).some(e => e.jour === auj);
+                        if (!aujourdhuiPrevu) return null;
+                        return (
+                          <button onClick={async()=>{
+                            const serie = jours.length > 1;
+                            if (!await showConfirm(serie
+                              ? "Arrêter la journée d'aujourd'hui ? Les heures déjà faites vous seront payées ; le reste de la journée est remboursé au client. Les autres journées sont maintenues."
+                              : "Arrêter la prestation maintenant ? Les heures déjà faites vous seront payées ; le reste est remboursé au client.")) return;
+                            const { data:{ session } } = await supabase.auth.getSession();
+                            try {
+                              const r = await fetch("/api/missions", { method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token||""}`}, body: JSON.stringify({ action:"cancel_in_progress", mission_id:m.id, par:"prestataire" }) });
+                              const j = await r.json().catch(()=>({}));
+                              if (!r.ok) { showToast(j.error || "L'arrêt n'a pas pu être enregistré. Réessayez.", "error"); return; }
+                              showToast(`Arrêt enregistré : ${String(j.heuresDuJour ?? 0).replace(".", ",")} h faites aujourd'hui. Le client est prévenu.`, "success");
+                              if (j.annulee) setAssignedMissions(prev => prev.filter(x => x.id !== m.id));
+                            } catch { showToast("Arrêt impossible — vérifiez votre connexion.", "error"); }
+                          }} style={{ width:"100%", marginTop:8, padding:"10px", borderRadius:10, border:"1px solid rgba(242,94,94,0.35)", background:"transparent", color:"#F25E5E", fontWeight:600, fontSize:12, cursor:"pointer", fontFamily:"inherit" }}>
+                            ⏹ Je dois arrêter maintenant
+                          </button>
+                        );
+                      })()}
+                      <div style={{ marginTop:8, color:C.textMuted, fontSize:11, lineHeight:1.5, textAlign:"center" }}>
+                        {nombreDeJours(m) > 1
+                          ? "Pour arrêter toute la série, écrivez à direction@alane.fr — ce que vous avez déjà fait vous reste dû."
+                          : "Ce que vous avez déjà fait vous reste dû."}
+                      </div>
+                    </>
                   )}
                   {!m.validation_prestataire && !(finPrestationMs(m) && Date.now() > finPrestationMs(m)) && !(startedAtMap[m.id] || (nombreDeJours(m) > 1 && dateDuJourFr() > String(m.date_debut || m.date || "").slice(0, 10))) && (
                   <button onClick={async()=>{
