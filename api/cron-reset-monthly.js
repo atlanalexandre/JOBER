@@ -25,6 +25,7 @@ import { comparerPrix, resumeEcart } from "./_prix.js";
 import { ecrireVerifie } from "./_ecriture.js";
 import { comptesRecrees, ligneListeNoire, inscrireListeNoire, remiseAZeroMensuelle, COLONNES_PROFIL_LISTE_NOIRE } from "./_liste_noire.js";
 import { restituerCashback, tauxDuPalier } from "./_cashback.js";
+import { noterCashbackGagne } from "./_reprise_cashback.js";
 import { valeurHeuresRetirees, rembourserHeuresRetirees } from "./_decalage.js";
 import { lireTout } from "./_lignes.js";
 import { cleVersement, virementDejaEmis, avisDeVersement } from "./_virement.js";
@@ -2687,6 +2688,8 @@ ${(() => {
                   .catch(e => console.error(`[cron/auto-validation] commandes non comptées pour ${m.id} :`, e.message));
               }
               const cashbackAnnonce = cashbackCredite ? cashbackEarned : 0;
+              // Retenu : repris si la prestation est ensuite remboursée.
+              if (cashbackCredite) await noterCashbackGagne(m.id, cashbackEarned, SUPABASE_URL, headers, "cron/auto-validation");
 
               await Promise.all([
                 // Notification client

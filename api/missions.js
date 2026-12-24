@@ -2,6 +2,7 @@ import { resendBody, sendEmail, euros } from "./_email.js";
 import { sendPushToUser, sendWebPush, notifier, serviceDeNotificationReconnu, serviceDe } from "./_push.js";
 
 import { debiterCashback, restituerCashback, plafonnerRemboursement, tauxDuPalier } from "./_cashback.js";
+import { noterCashbackGagne } from "./_reprise_cashback.js";
 import { valeurHeuresRetirees, rembourserHeuresRetirees, retardADeduireDuJour, retardAggraveApresRefus } from "./_decalage.js";
 import { finPrestationMs, debutPrestationMs, echeanceVersementMs, retardMinutes, fenetrePartagePosition, fenetrePointage, fenetreHeuresSupp, finPremierJourMs, dateDuJourFr, texteDelaiReponse, dureeTexte } from "./_temps.js";
 import { montantsDeCloture, nombreDeJours } from "./_cloture.js";
@@ -2513,6 +2514,9 @@ export default async function handler(req, res) {
           ? rpcData[0].cashback_balance
           : newBalance;
       }
+      // Retenu sur la prestation : repris si elle est ensuite remboursée
+      // (api/_reprise_cashback.js, revue du 24/12/2026).
+      if (cashbackEarned > 0 && rpcRes.ok) await noterCashbackGagne(mission_id, cashbackEarned, SUPABASE_URL, headers, "complete");
 
       // Notification mission validée — toujours envoyée, même si RPC cashback a échoué
       await notifier({

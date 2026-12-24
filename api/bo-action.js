@@ -37,6 +37,7 @@ import { STATUTS_EN_COURS, VERSEMENTS_DUS, creancesOuvertes, resilierAbonnement,
 import { valeurHeuresRetirees, rembourserHeuresRetirees } from "./_decalage.js";
 import { etatDossier, aUnSiret, destinatairesRelanceSiret, emailRelanceSiret } from "./_vagues.js";
 import { avoirApresRemboursement } from "./_avoirs.js";
+import { noterCashbackGagne, reprendreCashbackGagne } from "./_reprise_cashback.js";
 
 // BO_SESSION_SECRET optionnel : dérivé de SUPABASE_SERVICE_ROLE_KEY si absent
 function getBoSecret() {
@@ -3258,6 +3259,8 @@ ${cvIncomplet ? `
       // Non crédité : le client ne doit pas lire « Cashback +X € » (relecture du
       // 18/11/2026) — la notification et la réponse le taisent, le journal le dit.
       const cashbackCredite = Boolean(cashbackRes?.ok);
+      // Retenu : repris si la prestation est ensuite remboursée.
+      if (cashbackCredite && cashback > 0) await noterCashbackGagne(mission_id, cashback, SUPABASE_URL, headers, "bo/force_complete");
       // Tout échec est journalisé, même à 0 € : le même appel compte les
       // commandes du client (palier de son cashback) — perdu sans trace sinon
       // (CLAUDE.md 1.2, relecture du 19/11/2026).
@@ -3313,6 +3316,8 @@ ${cvIncomplet ? `
       // Facture déjà émise : l'avoir l'annule (revue du 23/12/2026).
       await avoirApresRemboursement(mission_id, { supabaseUrl: SUPABASE_URL, headers, contexte: "bo/manual_refund/avoir",
         motif: "Remboursement de la prestation par la plateforme" });
+      // Le cashback que la prestation avait rapporté est repris (CGPS 5B.1).
+      if (m.stripe_payment_intent) await reprendreCashbackGagne(mission_id, { supabaseUrl: SUPABASE_URL, headers, contexte: "bo/manual_refund/cashback" });
       if (m.client_id) {
         await notifier({ user_id:m.client_id, type:"system", title:"Remboursement initié 💰", body: reason || "Un remboursement a été initié par ALANE. Vous serez crédité sous 5 à 10 jours ouvrés."}, SUPABASE_URL, headers).catch(e => console.error("[bo-action/manual_refund] échec ignoré :", e?.message));
       }
@@ -3346,6 +3351,7 @@ ${cvIncomplet ? `
       }
       await avoirApresRemboursement(mission_id, { supabaseUrl: SUPABASE_URL, headers, contexte: "bo/cancel_mission/avoir",
         motif: "Annulation de la prestation par la plateforme" });
+      if (refund && m.stripe_payment_intent) await reprendreCashbackGagne(mission_id, { supabaseUrl: SUPABASE_URL, headers, contexte: "bo/cancel_mission/cashback" });
       const notifs = [];
       // Le motif s'AJOUTE au message (décision D6, 14/10/2026) : il le
       // remplaçait, et le client perdait « remboursement sous 5 à 10 jours ».
