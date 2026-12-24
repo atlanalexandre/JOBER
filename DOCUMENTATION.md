@@ -5566,6 +5566,16 @@ toujours `completed` — un litige la fait passer en `disputed` et l'exclut d'of
 est atomique (`pending` → `processing` avant l'appel Stripe) et la clé d'idempotence
 `payout-<id>` interdit tout double virement.
 
+Juste avant d'émettre, le paiement de la réservation est relu chez Stripe
+(`paiementRembourseEnEntier()`, `api/_virement.js`, 24/12/2026) : **remboursé en entier**, le
+virement ne part pas et le versement passe en `held`, sans motif (« Retenu, sans motif
+enregistré » au back-office), avec une alerte dans le journal. Un remboursement fait à la main
+dans le tableau de bord Stripe ne prévenait personne, et le prestataire était payé sur de
+l'argent déjà rendu au client. Un remboursement **partiel** ne bloque rien (décalage, journée
+non assurée : déjà comptés dans le montant) ; un paiement illisible non plus. Levé au
+back-office, le versement est revérifié au passage suivant. **Rembourser se fait depuis le
+back-office d'ALANE, jamais depuis Stripe.**
+
 #### Retenue (art. 7.4) et sommes dues (art. 8B.3)
 
 Ces deux articles décrivaient des mécanismes que rien n'exécutait. Outillés le 14/08/2026.
@@ -6332,6 +6342,7 @@ mais ceux de la production ne sont que les modèles anglais d'origine de Supabas
 | `115` | Suspension d'un client : ses réservations à venir |
 | `116` | Reprise du cashback gagné sur une prestation remboursée — demande la migration `2026-12-24_missions_cashback_gagne.sql` |
 | `117` | Avis refusé sur une prestation remboursée avant d'avoir commencé |
+| `118` | Versement retenu sur un paiement remboursé en entier hors d'ALANE |
 | `40` | Contestation bancaire reçue AVANT la clôture |
 | `41` | Courriel de confirmation de réservation |
 | `42` | Retrouver un compte par son adresse |

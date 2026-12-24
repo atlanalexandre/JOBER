@@ -79,3 +79,43 @@ export function avisDeVersement(m, montant, issue) {
       + "Si nous avons besoin de vous, nous vous écrirons. Une question : support@alane.fr.",
   };
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Paiement remboursé hors d'ALANE : ne pas verser (revue du 24/12/2026)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Tous les remboursements faits PAR ALANE annulent le versement du prestataire
+// (`payout_status: annule`) ou le recalculent. Un remboursement fait à la main
+// depuis le tableau de bord Stripe, lui, ne prévient personne : le traitement
+// des versements payait le prestataire sur un paiement déjà rendu au client,
+// sur les fonds d'ALANE.
+//
+// On ne retient que le cas sans ambiguïté : le paiement est remboursé EN
+// ENTIER. Un remboursement partiel peut être légitime (décalage d'horaire,
+// journée non assurée…) et il est déjà compté dans le montant du versement.
+// Illisible, on ne bloque pas : la règle d'avant s'applique.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Le paiement de la réservation a-t-il été intégralement remboursé ?
+ * @returns {Promise<{lu:boolean, rembourse:boolean}>}
+ */
+export async function paiementRembourseEnEntier(intentId, stripeKey) {
+  if (!intentId || !String(intentId).startsWith("pi_") || !stripeKey) return { lu: false, rembourse: false };
+  try {
+    const r = await fetch(`https://api.stripe.com/v1/payment_intents/${encodeURIComponent(intentId)}?expand[]=latest_charge`,
+      { headers: { "Authorization": `Bearer ${stripeKey}` } });
+    if (!r.ok) {
+      console.error(`[versements] paiement ${intentId} illisible (${r.status}) — versement non bloqué.`);
+      return { lu: false, rembourse: false };
+    }
+    const pi = await r.json();
+    const charge = pi?.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+    const recu = Number(pi?.amount_received || 0);
+    const rendu = Number(charge?.amount_refunded || 0);
+    return { lu: true, rembourse: Boolean(charge?.refunded) || (recu > 0 && rendu >= recu) };
+  } catch (e) {
+    console.error(`[versements] paiement ${intentId} illisible :`, e.message, "— versement non bloqué.");
+    return { lu: false, rembourse: false };
+  }
+}
