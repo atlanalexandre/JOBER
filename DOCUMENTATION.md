@@ -4123,6 +4123,13 @@ Une réponse arrivée après un changement de filtre est ignorée. La date affic
 Un bouton « Afficher les prestations plus anciennes » charge la page suivante. Filtres : toutes,
 ouverte, en attente, en cours, remplaçant recherché, terminée, en litige, clôturée, annulée.
 
+**« Modifier » sur une prestation payée** (revue du 24/12/2026, `e2e/114`). Les heures et le tarif
+d'une prestation déjà payée ne se modifient plus : le prix réglé par le client ne suivait pas (4 h
+payées, 6 h versées, ou l'inverse sans remboursement) — une différence se règle par un remboursement
+ou une prestation supplémentaire. Une nouvelle date est refusée si la prestation a commencé, ou si
+le prestataire a déjà une prestation sur ce créneau. Date ou ville changées : le client et le
+prestataire reçoivent « 📅 Prestation modifiée ».
+
 **« Modifier » décale toute la période** (09/10/2026). L'action `update_mission` ne changeait que
 `date` : une prestation sur plusieurs jours était annoncée au nouveau jour, mais son prestataire
 restait réservé — et vérifié par `api/_creneaux.js` — sur l'ancienne période. `date_debut` et
