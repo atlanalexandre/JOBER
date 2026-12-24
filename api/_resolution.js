@@ -35,6 +35,7 @@ import { compterAuQuota } from "./missions.js";
 import { plafonnerRemboursement, restituerCashback } from "./_cashback.js";
 import { valeurHeuresRetirees, rembourserHeuresRetirees } from "./_decalage.js";
 import { avoirApresRemboursement } from "./_avoirs.js";
+import { reprendreCashbackGagne } from "./_reprise_cashback.js";
 
 export const DELAI_OPPOSITION_MS = 48 * 3600000;
 
@@ -491,5 +492,9 @@ export async function executerResolution({
     partFinale: aVerser ? reste : 0,
     motif: aVerser ? "Litige : remboursement partiel de la prestation" : "Litige : remboursement de la prestation",
   });
+  // Le cashback que la prestation avait rapporté est repris dans la proportion
+  // de ce qui est rendu (CGPS 5B.1, revue du 24/12/2026).
+  if (rendu > 0) await reprendreCashbackGagne(mission.id, { supabaseUrl, headers, contexte: "resolution/cashback",
+    garde: aVerser && partMax > 0 ? reste / partMax : 0 });
   return { ok: true, statut: aVerser ? "completed" : "closed", versementPrestataire: aVerser ? reste : 0 };
 }

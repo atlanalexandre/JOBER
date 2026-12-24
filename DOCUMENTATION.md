@@ -982,6 +982,18 @@ Et le débit vérifie ce que la carte a **réellement** payé (`payePleinTarif()
 le premier confirmé — ne prend rien sur le solde et remet `cashback_applique` à 0, qui plafonne
 les remboursements.
 
+`cashback_gagne` (numeric, 0 par défaut, migration `2026-12-24_missions_cashback_gagne.sql`) retient
+le cashback **crédité** au client à la validation de la prestation (`complete`, validation
+automatique, `force_complete`). Quand la prestation est ensuite remboursée — litige tranché pour
+le client, « Rembourser » ou « Annuler et rembourser » du back-office, remboursement Stripe du
+back-office —, `reprendreCashbackGagne()` (`api/_reprise_cashback.js`) en reprend la même
+proportion que ce qui est rendu, sur le solde du client, **sans jamais le rendre négatif**, et le
+prévient (« Cashback ajusté »). La reprise est prise sur la prestation par une écriture
+conditionnelle avant tout débit : deux chemins simultanés ne reprennent pas deux fois. Décision du
+24/12/2026 (CGPS 5B.1) : le client gardait jusque-là le cashback d'une prestation remboursée.
+Colonne absente, rien n'est retenu ni repris, et le journal le dit. Les prestations validées avant
+la migration valent 0.
+
 `resolution_proposee` (`verser_prestataire` | `rembourser_client`, sous contrainte `CHECK`),
 `resolution_motif`, `resolution_montant`, `resolution_notifiee_at`, `resolution_echeance_at`,
 `resolution_opposition_par` / `resolution_opposition_at` et `resolution_executee_cause`
@@ -1557,6 +1569,7 @@ Les 78 fichiers de `/api` — 21 points d'entrée et 57 modules partagés préfi
 | `_dependance.js` | Détection de la dépendance économique et de l'intégration durable (CGPS art. 10D) — `couplesADependance()`. Seuils réglables par `platform_settings.seuils_dependance`. Exposé au backoffice par l'action `signaux_dependance` |
 | `_litiges.js` | **Relance quotidienne** à l'administration des litiges sans décision depuis plus de 48 h (🔴 au-delà de 72 h) — `relancerLitiges()`, appelée par la tâche `documents`. Ne tranche jamais |
 | `_avoirs.js` | **Avoirs** sur une facture déjà émise quand la prestation est remboursée — `assurerAvoir()` (rappelable sans risque), `avoirApresRemboursement()`. Série `AV-…` par prestataire, archivée dans `factures_archives`. Voir « Avoirs » plus bas |
+| `_reprise_cashback.js` | Serveur uniquement. `noterCashbackGagne()` retient le cashback crédité à la validation ; `reprendreCashbackGagne()` le reprend, en proportion, quand la prestation est remboursée (24/12/2026) |
 | `_cashback.js` | Le cashback en réduction du paiement — `reductionCashback()`, `debiterCashback()`, `restituerCashback()`, `plafonnerRemboursement()`. Importé aussi par `payment.jsx` : le tunnel AFFICHE la réduction avec la même fonction que celle qui la calcule côté serveur |
 | `_paiement.js` | Vérification d'un paiement de réservation — `verifierPaiementReservation()`, `controlerPaiement()`, `delaiReponseMinutes()`. Appelé par `assign_after_payment` et `affecter_tiers` **avant toute autre opération** : le paiement est relu chez Stripe (abouti, en euros, non remboursé, `metadata[mission]` et `metadata[client]` égaux à la prestation et à l'appelant, montant de la prestation). Refuse tout identifiant `wallet_…`. Calcule aussi le délai de réponse du prestataire. Voir §6 « Réserver : ce qui est vérifié, et quand » ; `paiementsAboutisDe()` (13/11/2026) : les paiements de réservation aboutis d'une prestation, lus chez Stripe — la clôture des demandes dépassées les rembourse au lieu de les ignorer |
 | `_recurrence.js` | Séries hebdomadaires — `programmerOccurrenceSuivante()` crée, débite et propose la semaine suivante ; `dateSuivante()`, `montantOccurrence()`. Appelé par `complete` et la validation automatique. Voir §6 « Réserver chaque semaine » |
@@ -6315,6 +6328,7 @@ mais ceux de la production ne sont que les modèles anglais d'origine de Supabas
 | `38` | Prestation jamais pointée |
 | `39` | Suspension d'un prestataire : ses prestations à venir |
 | `115` | Suspension d'un client : ses réservations à venir |
+| `116` | Reprise du cashback gagné sur une prestation remboursée — demande la migration `2026-12-24_missions_cashback_gagne.sql` |
 | `40` | Contestation bancaire reçue AVANT la clôture |
 | `41` | Courriel de confirmation de réservation |
 | `42` | Retrouver un compte par son adresse |
