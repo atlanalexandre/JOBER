@@ -4937,6 +4937,23 @@ critère utile serait « écriture d'argent ou de statut dont le résultat est j
    prévue reste en base : l'action `dispute` laissait contester jusqu'à cette date + 48 h, sur
    un argent déjà versé. La fenêtre se ferme maintenant au plus tard à `payout_due_at`.
 
+### Arrêt par le prestataire en pleine journée
+
+Décision du propriétaire du projet du 23/12/2026 (`e2e/112`). Un prestataire malade ou blessé
+n'avait aucun moyen d'arrêter : ni confirmer une fin anticipée, ni annuler une prestation commencée.
+Le bouton « ⏹ Je dois arrêter maintenant » appelle `cancel_in_progress` avec `par: "prestataire"`,
+qui reprend tout le calcul de l'interruption par le client, avec trois différences :
+
+- les heures du jour sont celles réellement faites, **au quart d'heure inférieur** (l'arrondi à
+  l'heure entamée est une règle d'annulation par le client, CGPS 8.1) ;
+- le client récupère aussi les **frais de service de la part non faite**, au prorata des heures
+  prévues (`fraisRendus`), et `montant_total` baisse d'autant ;
+- sur une série, **seule la journée en cours** s'arrête ; les suivantes se signalent comme non
+  assurées, et l'arrêt de toute la série passe par l'équipe.
+
+C'est le client qui est prévenu (« Prestation arrêtée par le prestataire »), pas le prestataire.
+Règle écrite dans les CGPS, art. 8.2.
+
 ### Absence d'une journée sur une prestation de plusieurs jours
 
 **Relecture du 24/12/2026** (`src/tests/api/journees-non-assurees-solidite.test.js`) :
