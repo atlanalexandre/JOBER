@@ -6331,6 +6331,7 @@ mais ceux de la production ne sont que les modèles anglais d'origine de Supabas
 | `39` | Suspension d'un prestataire : ses prestations à venir |
 | `115` | Suspension d'un client : ses réservations à venir |
 | `116` | Reprise du cashback gagné sur une prestation remboursée — demande la migration `2026-12-24_missions_cashback_gagne.sql` |
+| `117` | Avis refusé sur une prestation remboursée avant d'avoir commencé |
 | `40` | Contestation bancaire reçue AVANT la clôture |
 | `41` | Courriel de confirmation de réservation |
 | `42` | Retrouver un compte par son adresse |
