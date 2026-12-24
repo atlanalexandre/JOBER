@@ -2610,7 +2610,10 @@ ${(() => {
               // 21/11/2026). Rien n'est crédité, c'est journalisé.
               const ficheCashbackLue = Array.isArray(cpData) && Boolean(cpData[0]);
               const profile = ficheCashbackLue ? cpData[0] : {};
-              const missionsThisMonth = (profile.commandes_mois || 0) + jours;
+              // Les journées non assurées ne comptent pas au palier, comme à la
+              // validation par le client (`complete`) — relecture du 24/12/2026.
+              const missionsThisMonth = (profile.commandes_mois || 0)
+                + joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "cron/palier") }, jours);
               const rate = tauxDuPalier(CASHBACK_TIERS, missionsThisMonth);
               const cashbackEarned = ficheCashbackLue ? Math.round(partPrestataire * rate * 100) / 100 : 0;
               if (!ficheCashbackLue) console.error(`[cron/auto-validation] fiche du client de ${m.id} illisible : cashback et ${jours} commande(s) NON enregistrés — palier inconnu, à recalculer et créditer à la main.`);

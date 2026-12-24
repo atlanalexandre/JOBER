@@ -4936,6 +4936,19 @@ critère utile serait « écriture d'argent ou de statut dont le résultat est j
 
 ### Absence d'une journée sur une prestation de plusieurs jours
 
+**Relecture du 24/12/2026** (`src/tests/api/journees-non-assurees-solidite.test.js`) :
+- le client ne signale la journée que **pendant son créneau** (après le seuil, avant la fin) et
+  jamais une fois la fin confirmée par le prestataire — sinon c'est un litige ;
+- l'écriture est conditionnée à la ligne lue (`heures_perdues`, `montant_total`) : deux journées
+  signalées au même instant ne s'écrasent plus ; le retour arrière ne touche que sa propre écriture ;
+- un recrédit du portefeuille refusé n'est plus pris pour un recrédit ;
+- on annonce ce qui est **réellement** remboursé (plafonné à ce que la carte a payé) ; le manque
+  ouvre un ticket « [Interne] Journée non assurée » pour l'équipe ;
+- le remboursement Stripe porte `metadata[alane_frais_rendus]` : le dénouement d'un litige
+  (`api/_resolution.js`) ne retire plus ces frais une seconde fois ;
+- la validation automatique et la validation forcée excluent les journées non assurées du palier de
+  cashback, comme la validation par le client.
+
 Règle écrite dans les CGPS (art. 8.2, version du 23/12/2026) : la journée non assurée est remboursée
 au client, frais de service correspondants compris ; les autres journées sont maintenues. À l'écran,
 on « signale une journée non assurée », jamais une « absence » (`src/tests/vocabulaire-salariat.test.js`).

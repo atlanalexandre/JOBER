@@ -118,8 +118,15 @@ export function refusAbsence(m, { role, jour, aujourdHui, joursDeLaSerie, mainte
     if (jour !== aujourdHui) return "Vous ne pouvez signaler que la journée en cours.";
     const seuil = seuilAbsenceMin(m.hours);
     if (debutDuJourMs === null || maintenant < debutDuJourMs + seuil * 60000) {
-      return `Vous pourrez signaler l'absence ${seuil} minutes après l'heure de début prévue.`;
+      return `Vous pourrez signaler la journée ${seuil} minutes après l'heure de début prévue.`;
     }
+    // Pendant le créneau du jour seulement, et jamais une fois la fin
+    // confirmée par le prestataire : sans ces bornes, le client pouvait se
+    // faire rembourser, le soir, une journée entièrement faite (relecture du
+    // 24/12/2026). Après le créneau, c'est un litige.
+    if (m.validation_prestataire) return "Le prestataire a confirmé la fin de la prestation : pour la contester, signalez un problème.";
+    const finDuJour = debutDuJourMs + Math.max(1, Number(m.hours) || 1) * 3600000;
+    if (maintenant >= finDuJour) return "La journée est terminée : pour la contester, signalez un problème depuis la prestation.";
   }
   return null;
 }

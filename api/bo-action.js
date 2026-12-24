@@ -3203,7 +3203,8 @@ ${cvIncomplet ? `
       const ficheLue = Boolean(prof);
       // Commandes du CLIENT, pas le quota prestataire ; une prestation de cinq
       // jours en compte cinq, comme à la validation par le client.
-      const mCount = (prof?.commandes_mois||0)+jours;
+      // Journées non assurées hors palier, comme `complete` (relecture du 24/12/2026).
+      const mCount = (prof?.commandes_mois||0)+joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "bo/palier") }, jours);
       const rate = tauxDuPalier(CASHBACK_TIERS, mCount);
       const cashback = Math.round(partPrestataire*rate*100)/100;
       let erreurCashback = null;
