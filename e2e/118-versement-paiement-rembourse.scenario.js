@@ -20,7 +20,17 @@ test("versement dû sur un paiement remboursé en entier : retenu, aucun viremen
   await sql(`update missions set status = 'completed', payout_status = 'pending', payout_amount = 20,
       payout_due_at = now() - interval '1 hour', payout_hold_reason = null, payout_hold_until = null where id = '${m.id}'`);
 
-  const t = await tachePlanifiee();
+  // Le contrôle a lieu juste avant le virement, donc après celui du compte de
+  // virement : les prestataires de recette n'en ont pas d'actif. Il est
+  // déclaré actif le temps du passage, puis rétabli.
+  const [{ stripe_account_status: statutAvant }] = await sql(`select stripe_account_status from profiles where id = '${p.id}'`);
+  await sql(`update profiles set stripe_account_status = 'enabled' where id = '${p.id}'`);
+  let t;
+  try {
+    t = await tachePlanifiee();
+  } finally {
+    await sql(`update profiles set stripe_account_status = ${statutAvant ? `'${statutAvant}'` : "null"} where id = '${p.id}'`);
+  }
   expect(t.statut, t.texte.slice(0, 200)).toBe(200);
   const [e] = await sql(`select payout_status, stripe_transfer_id from missions where id = '${m.id}'`);
   expect(e.stripe_transfer_id, "aucun virement").toBeNull();
