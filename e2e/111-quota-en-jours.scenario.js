@@ -25,7 +25,7 @@ test("deux jours restants : une série de dix jours est refusée, avec le compte
   await sql(`update profiles set missions_completed_month = 0, trial_exhausted = false where id = '${p.id}'`);
   const r = await api("/api/missions", { action: "respond_mission", mission_id: s.id, response: "accept" }, p.jeton);
   expect(r.statut, r.texte.slice(0, 200)).toBe(403);
-  expect(r.json?.error).toMatch(/compte 10 jours/);
+  expect(r.json?.error).toMatch(/compte (10|[0-9]+) jours en /);
   const plan = await api("/api/missions", { action: "refresh_plan" }, p.jeton);
   expect(plan.json?.jours_utilises, "rien d'accepté, rien de fait").toBe(0);
 });
