@@ -21,6 +21,7 @@ import { comparerPrix, resumeEcart } from "./_prix.js";
 /** Hôte lisible d'une adresse d'abonnement, sans exposer le jeton complet. */
 const hoteDe = (url) => { try { return new URL(url).host; } catch { return "adresse illisible"; } };
 import { montantsDeCloture } from "./_cloture.js";
+import { joursAuQuota, lireJoursAbsents } from "./_absences.js";
 import { compterAuQuota } from "./missions.js";
 import { dateExigibilite } from "./_creances.js";
 import { echeanceVersementMs } from "./_temps.js";
@@ -34,6 +35,7 @@ import { rembourserDepuisLeBO, versementAAnnuler } from "./_remboursement_bo.js"
 import { STATUTS_EN_COURS, VERSEMENTS_DUS, creancesOuvertes, resilierAbonnement, effacerPieces, anonymiserPrestations, supprimerCompteAuth } from "./_suppression.js";
 import { valeurHeuresRetirees, rembourserHeuresRetirees } from "./_decalage.js";
 import { etatDossier, aUnSiret, destinatairesRelanceSiret, emailRelanceSiret } from "./_vagues.js";
+import { avoirApresRemboursement } from "./_avoirs.js";
 
 // BO_SESSION_SECRET optionnel : dérivé de SUPABASE_SERVICE_ROLE_KEY si absent
 function getBoSecret() {
@@ -3229,7 +3231,7 @@ ${cvIncomplet ? `
       // par le client et la validation automatique. Ce chemin en tenait sa propre
       // version : une seule journée quelle que soit la durée, et le quota gratuit
       // jamais marqué épuisé à la limite (relecture du 15/10/2026, `e2e/96`).
-      if (m.prestataire_id) await compterAuQuota(m.prestataire_id, jours, SUPABASE_URL, headers, "bo/force_complete");
+      if (m.prestataire_id) await compterAuQuota(m.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "bo/force_complete") }, jours), SUPABASE_URL, headers, "bo/force_complete");
       await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method:"POST", headers:{...headers,"Prefer":"return=minimal"}, body: JSON.stringify({ action:"force_complete_mission", target_id:mission_id }) }).catch(e => console.error("[bo-action/force_complete_mission] échec ignoré :", e?.message));
       return res.status(200).json({ success:true, montantTotal: totalClient, partPrestataire, cashback: cashbackCredite ? cashback : 0, cashbackNonCredite: !cashbackCredite });
     }
@@ -3261,6 +3263,9 @@ ${cvIncomplet ? `
       if (!await ecrireVerifie(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}`, { status:"closed", ...(versementAAnnuler(m) ? { payout_status:"annule" } : {}) }, headers, "bo-action/manual_refund")) {
         return res.status(500).json({ error: "Remboursement effectué, mais la prestation n'a pas pu être clôturée. Clôturez-la avant tout versement." });
       }
+      // Facture déjà émise : l'avoir l'annule (revue du 23/12/2026).
+      await avoirApresRemboursement(mission_id, { supabaseUrl: SUPABASE_URL, headers, contexte: "bo/manual_refund/avoir",
+        motif: "Remboursement de la prestation par la plateforme" });
       if (m.client_id) {
         await notifier({ user_id:m.client_id, type:"system", title:"Remboursement initié 💰", body: reason || "Un remboursement a été initié par ALANE. Vous serez crédité sous 5 à 10 jours ouvrés."}, SUPABASE_URL, headers).catch(e => console.error("[bo-action/manual_refund] échec ignoré :", e?.message));
       }
@@ -3292,6 +3297,8 @@ ${cvIncomplet ? `
           ? "Remboursement effectué, mais la prestation n'a pas pu être annulée. Annulez-la avant tout versement."
           : "La prestation n'a pas pu être annulée. Réessayez." });
       }
+      await avoirApresRemboursement(mission_id, { supabaseUrl: SUPABASE_URL, headers, contexte: "bo/cancel_mission/avoir",
+        motif: "Annulation de la prestation par la plateforme" });
       const notifs = [];
       // Le motif s'AJOUTE au message (décision D6, 14/10/2026) : il le
       // remplaçait, et le client perdait « remboursement sous 5 à 10 jours ».

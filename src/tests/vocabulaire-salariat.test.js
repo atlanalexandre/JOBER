@@ -21,6 +21,19 @@ describe("pas de vocabulaire du salariat", () => {
     expect(textes).not.toMatch(/Pointage manquant|oublié de pointer|fenêtre de pointage est expirée/);
     expect(textes).not.toMatch(/💼 Poste/);
     expect(textes).not.toMatch(/DÉTAILS DE LA MISSION|Mission ALANE|"Mission"\)|pour votre mission|Mission introuvable/);
-    expect(textes).not.toMatch(/label:"Candidats"|candidature\$\{candidatures/);
+    expect(textes).not.toMatch(/label:"Candidats"|candidature\$\{candidatures|candidature\{accepted/);
+  });
+});
+
+// « Traiter les retards et absences » d'un prestataire est un indice de salariat
+// cité par les CGPS (art. 10B) : une journée non assurée se « signale », elle
+// n'est pas une « absence » déclarée (23/12/2026).
+describe("journée non assurée, jamais « absence » à l'écran", () => {
+  it("dans les écrans et les messages du signalement", () => {
+    const lireCode = (f) => readFileSync(new URL(f, import.meta.url), "utf8").split("\n")
+      .filter(l => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l)).filter(l => !/console\.(error|log|warn)/.test(l)).join("\n");
+    for (const f of ["../components/presta-screens.jsx", "../components/client-screens.jsx", "../../api/missions.js", "../../api/_absences.js"]) {
+      expect(lireCode(f), f).not.toMatch(/["'`>][^"'`<]*(Déclarer (une|mon|votre) absence|[Aa]bsence (signalée|enregistrée)|déclarée? absente?|l'absence (du jour|n'a pas))/);
+    }
   });
 });

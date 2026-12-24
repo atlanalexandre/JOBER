@@ -30,9 +30,11 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { montantsDeCloture, nombreDeJours } from "./_cloture.js";
+import { joursAuQuota, lireJoursAbsents } from "./_absences.js";
 import { compterAuQuota } from "./missions.js";
 import { plafonnerRemboursement, restituerCashback } from "./_cashback.js";
 import { valeurHeuresRetirees, rembourserHeuresRetirees } from "./_decalage.js";
+import { avoirApresRemboursement } from "./_avoirs.js";
 
 export const DELAI_OPPOSITION_MS = 48 * 3600000;
 
@@ -280,7 +282,7 @@ export async function executerResolution({
     // avant la validation. Déjà clôturée, la validation l'a comptée (relecture
     // du 15/10/2026, `e2e/96`).
     if (premiereCloture && mission.prestataire_id) {
-      await compterAuQuota(mission.prestataire_id, nombreDeJours(mission), supabaseUrl, headers, "resolution/verser");
+      await compterAuQuota(mission.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(mission.id, supabaseUrl, headers, "resolution/verser") }, nombreDeJours(mission)), supabaseUrl, headers, "resolution/verser");
     }
     return { ok: true, statut: "completed" };
   }
@@ -473,7 +475,15 @@ export async function executerResolution({
   // quota si aucune validation ne l'a comptée (relecture du 15/10/2026).
   // Intégralement remboursée, elle ne compte pas.
   if (aVerser && premiereClotureRemb && mission.prestataire_id) {
-    await compterAuQuota(mission.prestataire_id, nombreDeJours(mission), supabaseUrl, headers, "resolution/rembourser");
+    await compterAuQuota(mission.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(mission.id, supabaseUrl, headers, "resolution/rembourser") }, nombreDeJours(mission)), supabaseUrl, headers, "resolution/rembourser");
   }
+  // Facture déjà émise : l'avoir la corrige de ce que le prestataire ne
+  // touchera pas (revue du 23/12/2026). Sans facture, rien à corriger — celle
+  // émise plus tard le sera à son premier affichage.
+  await avoirApresRemboursement(mission.id, {
+    supabaseUrl, headers, contexte: "resolution/avoir",
+    partFinale: aVerser ? reste : 0,
+    motif: aVerser ? "Litige : remboursement partiel de la prestation" : "Litige : remboursement de la prestation",
+  });
   return { ok: true, statut: aVerser ? "completed" : "closed", versementPrestataire: aVerser ? reste : 0 };
 }

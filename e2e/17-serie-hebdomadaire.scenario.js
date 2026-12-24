@@ -134,6 +134,9 @@ test("le client arrête la série : la semaine en cours se termine, plus rien n'
 
   const arret = await api("/api/missions", { action: "arreter_serie", mission_id: m.id }, c.jeton);
   expect(arret.statut, arret.texte.slice(0, 200)).toBe(200);
+  // Le prestataire est prévenu : il venait chaque semaine (revue du 23/12/2026).
+  const avis = await sql(`select body from notifications where user_id = '${p.id}' and title = 'Série hebdomadaire arrêtée'`);
+  expect(avis.length, "le prestataire sait que la série s'arrête").toBe(1);
   await semaineFaite(p, m);
   const v = await api("/api/missions", { action: "complete", mission_id: m.id }, c.jeton);
   expect(v.statut).toBe(200);

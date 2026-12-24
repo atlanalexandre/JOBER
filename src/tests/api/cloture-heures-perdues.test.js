@@ -16,6 +16,8 @@ describe("clôture : les heures perdues sont lues avant tout calcul", () => {
       const lignes = readFileSync(f, "utf8").split("\n");
       lignes.forEach((ligne, i) => {
         if (!ligne.includes("montantsDeCloture(") || ligne.includes("import ")) return;
+        // Un commentaire qui cite la fonction n'est pas un appel.
+        if (/^\s*(\/\/|\*)/.test(ligne)) return;
         // La lecture la plus proche au-dessus de l'appel, sur 80 lignes.
         let lecture = null;
         for (let j = i; j >= Math.max(0, i - 80) && !lecture; j--) {
@@ -26,7 +28,8 @@ describe("clôture : les heures perdues sont lues avant tout calcul", () => {
         // Un appel qui reçoit déjà `heures_perdues` explicitement est conforme.
         if (/heures_perdues/.test(ligne)) return;
         expect(lecture, `${f}:${i + 1} — aucune lecture de prestation trouvée`).toBeTruthy();
-        expect(lecture, `${f}:${i + 1} — la lecture ne demande pas heures_perdues`).toMatch(/heures_perdues/);
+        // `select=*` lit toutes les colonnes, `heures_perdues` comprise.
+        expect(lecture, `${f}:${i + 1} — la lecture ne demande pas heures_perdues`).toMatch(/heures_perdues|select=\*/);
       });
     });
   }

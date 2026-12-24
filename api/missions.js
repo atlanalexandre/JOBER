@@ -11,7 +11,7 @@ import { calculerFrais, lireFraisService, lireFraisServiceEtat } from "./_montan
 import { lireComptesAuth } from "./_auth.js";
 import { motsSuspects, signalerAuBackOffice } from "./_moderation.js";
 import { alerteExterieureDue, nomExpediteur, texteSmsMessage, DELAI_NON_LU_MS, HISTORIQUE_MAX } from "./_messagerie.js";
-import { sansPrestataireTrouve, fraisRetenusAnnulationClient } from "./_annulation.js";
+import { sansPrestataireTrouve, fraisRetenusAnnulationClient, arriveeSignaleeATemps } from "./_annulation.js";
 import { verifierPaiementReservation, delaiReponseMinutes, rembourserDoublonPaiement, messageDoublon } from "./_paiement.js";
 import { abonnementEchu, retrograderEnGratuit } from "./_abonnement.js";
 import { prixHeuresSupp, tarifSuppValide, TARIF_SUPP_MIN, TARIF_SUPP_MAX, surPlusieursJours, porteeDemande, joursFactures,
@@ -72,6 +72,7 @@ import { prevenirNouvelleDemande } from "./_nouvelle_demande.js";
 import { noterPropositions } from "./_propositions.js";
 import { programmerOccurrenceSuivante } from "./_recurrence.js";
 import { ecrireVerifie, resumeErreur } from "./_ecriture.js";
+import { joursAbsents, estAbsent, joursAuQuota, montantsAbsence, refusAbsence, lireJoursAbsents } from "./_absences.js";
 import { joursCouverts, conflitDeCreneau, premierJourEnConflit, filtrePeriode } from "./_creneaux.js";
 import { rembourserAjoutsNonFaits, paiementsHeuresSupp } from "./_remboursement_bo.js";
 import { lirePosition, constatArrivee, libelleConstat } from "./_localisation.js";
@@ -641,7 +642,34 @@ async function fermerDiffusion(diffusionId, clientId, prestataireRetenu, motif, 
 // directe d'une prestation payée (`candidater`). Deux copies de cette règle
 // auraient fini par diverger, comme celles de l'action `accept`.
 // Renvoie null si le prestataire peut prendre une prestation, sinon { error, limit_reached }.
-async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers) {
+// Les jours des prestations déjà ACCEPTÉES (hors `exclure`).
+async function joursEngages(prestataireId, SUPABASE_URL, headers, exclure = null) {
+  const er = await fetch(`${SUPABASE_URL}/rest/v1/missions?prestataire_id=eq.${prestataireId}&status=eq.assigned`
+    + (exclure ? `&id=neq.${exclure}` : "") + "&select=date_debut,date_fin&limit=1000", { headers });
+  const engagees = await er.json().catch(() => null);
+  if (!er.ok || !Array.isArray(engagees)) throw new Error(`prestations acceptées illisibles (${er.status})`);
+  return engagees.reduce((t, x) => t + nombreDeJours(x), 0);
+}
+
+// Faits ce mois-ci + engagés : ce que l'écran du prestataire affiche.
+async function joursDuQuotaUtilises(prestataireId, SUPABASE_URL, headers) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${prestataireId}&select=missions_completed_month`, { headers });
+  const l = await r.json().catch(() => null);
+  if (!r.ok || !Array.isArray(l)) throw new Error(`profil illisible (${r.status})`);
+  return (Number(l[0]?.missions_completed_month) || 0) + await joursEngages(prestataireId, SUPABASE_URL, headers);
+}
+
+// Les jours que compte la prestation à accepter. Sans identifiant (ou
+// illisible), une journée : la règle d'avant.
+async function joursAAccepter(missionId, SUPABASE_URL, headers) {
+  if (!missionId) return 1;
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${missionId}&select=date_debut,date_fin`, { headers });
+  const l = await r.json().catch(() => null);
+  if (!r.ok || !Array.isArray(l) || !l[0]) throw new Error(`prestation à accepter illisible (${r.status})`);
+  return nombreDeJours(l[0]);
+}
+
+export async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers, missionId = null) {
   try {
     const prRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${prestataireId}&select=missions_completed_month,trial_exhausted,plan_abonnement,subscription_end_date`, { headers });
     const prData = await prRes.json();
@@ -662,12 +690,28 @@ async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers) {
     const basePlanLimit = await limitePlanMensuelle(plan, prestataireId, SUPABASE_URL, headers);
     const limit = (trialExhausted && plan === "free") ? 0 : basePlanLimit;
     if (limit < 999) {
-      const slotRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/check_prestataire_slot`, {
-        method: "POST", headers,
-        body: JSON.stringify({ p_prestataire_id: prestataireId, p_limit: limit }),
-      });
-      const slots = slotRes.ok ? (await slotRes.json().catch(() => 0)) : 0;
-      if (slots <= 0) return { error: `Limite atteinte — vous avez atteint votre limite de ${limit} jour${limit > 1 ? "s" : ""} de prestation par mois pour votre plan ${plan}.`, limit_reached: true };
+      // EN JOURS, comme le dit le contrat (CGPS 6B.2) et comme la clôture compte
+      // (revue du 23/12/2026). La fonction de base `check_prestataire_slot`
+      // comptait des PRESTATIONS, et y incluait celle qu'on accepte :
+      //   • à un jour restant sur deux, une prestation d'un jour était refusée ;
+      //   • à deux jours restants, une série de dix jours passait.
+      // Les deux ont été constatés en recette. Engagé = jours des prestations
+      // déjà ACCEPTÉES (une proposition en attente n'engage pas encore) ; à
+      // accepter = jours de celle-ci. Lecture illisible : on refuse, comme
+      // avant (« Erreur vérification »).
+      const besoin = await joursAAccepter(missionId, SUPABASE_URL, headers);
+      const engages = await joursEngages(prestataireId, SUPABASE_URL, headers, missionId);
+      const faits = Number(prProfile?.missions_completed_month) || 0;
+      const reste = limit - faits - engages;
+      if (reste < besoin) {
+        const pluriel = (n) => (n > 1 ? "s" : "");
+        return {
+          error: reste <= 0
+            ? `Limite atteinte — vous avez atteint votre limite de ${limit} jour${pluriel(limit)} de prestation par mois pour votre plan ${plan}.`
+            : `Cette prestation compte ${besoin} jour${pluriel(besoin)} : il ne vous en reste que ${reste} sur votre limite de ${limit} par mois (plan ${plan}).`,
+          limit_reached: true,
+        };
+      }
     }
     return null;
   } catch (e) {
@@ -787,7 +831,7 @@ async function toujoursRefusee(missionId, supabaseUrl, headers) {
  *
  * N'était appelé qu'à la validation par le client (`complete`). La validation
  * AUTOMATIQUE (cron, 24 h sans réponse du client) ne comptait rien : la
- * prestation quittait les « en cours » que check_prestataire_slot additionne
+ * prestation quittait les « en cours » que le contrôle du quota additionne
  * au compteur, et la place se libérait — un compte gratuit dont les clients
  * ne valident pas eux-mêmes n'avait plus de limite (étude du 14/10/2026).
  */
@@ -1018,7 +1062,7 @@ async function handleEmailAction(req, res) {
   // Même quota que dans l'application : sans lui, le lien de l'e-mail permettait
   // d'accepter au-delà de la limite du plan.
   if (action === "accept") {
-    const quota = await quotaMensuelAtteint(prestaId, SUPABASE_URL, hdrs);
+    const quota = await quotaMensuelAtteint(prestaId, SUPABASE_URL, hdrs, missionId);
     if (quota) return res.status(403).send(emailActionHtml("Limite atteinte", esc(quota.error), "#F5A623", "⚠️"));
   }
 
@@ -1342,12 +1386,30 @@ export async function appliquerHeuresSupp({ missionId, paymentIntent, clientId, 
   if (mPresta) {
     await notifier({
         user_id: mPresta, type: "mission", title: "💶 Prolongation réglée",
-        body: `Le client a réglé les ${extraH} h supplémentaires. La prestation est prolongée, et le montant s'ajoute à votre versement.`, ref_id: missionId,
+        body: `Le client a réglé la prestation supplémentaire (${extraH} h). La prestation est prolongée, et le montant s'ajoute à votre versement.`, ref_id: missionId,
       }, SUPABASE_URL, headers).catch(e => console.error("[heures_supp] notification non envoyée :", e.message));
     sendPushToUser(mPresta, { title: "💶 Prolongation réglée", body: `${extraH} h supplémentaires confirmées.`, url: "/" }, SUPABASE_URL, headers).catch(e => console.error("[missions/confirmer_heures_supp] échec ignoré :", e?.message));
   }
 
   return reponseHS(200, { ok: true, hours: parJournee ? mission.hours : nouvellesHeures, montant_total: nouveauTotal });
+}
+
+// Trace l'ouverture d'un litige dans `bo_logs` (action `litige_ouvert`). Un
+// échec est journalisé, jamais bloquant : le litige existe, seule la relance
+// retombera sur la fin de la prestation.
+async function ecrireJournalLitige(missionId) {
+  const url = (process.env.VITE_SUPABASE_URL || "").replace(/\s/g, "");
+  const cle = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").replace(/\s/g, "");
+  try {
+    const r = await fetch(`${url}/rest/v1/bo_logs`, {
+      method: "POST",
+      headers: { "apikey": cle, "Authorization": `Bearer ${cle}`, "Content-Type": "application/json", "Prefer": "return=minimal" },
+      body: JSON.stringify({ action: "litige_ouvert", target_id: missionId }),
+    });
+    if (!r.ok) console.error(`[dispute] ouverture de ${missionId} non journalisée (${r.status}).`);
+  } catch (e) {
+    console.error(`[dispute] ouverture de ${missionId} non journalisée :`, e.message);
+  }
 }
 
 export default async function handler(req, res) {
@@ -1563,7 +1625,7 @@ export default async function handler(req, res) {
         if (tarifPaye > 0 && tarifSien > tarifPaye + 0.01) {
           return res.status(409).json({ error: `Cette prestation a été réglée à ${euros(tarifPaye)}/h, en dessous de votre tarif.` });
         }
-        const quota = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers);
+        const quota = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers, mission_id);
         if (quota) return res.status(403).json(quota);
         const conflit = await checkPrestaireConflict(caller.id, m, SUPABASE_URL, headers, mission_id);
         if (conflit) return res.status(409).json({ error: "Vous avez déjà une prestation sur ce créneau." });
@@ -2025,43 +2087,16 @@ export default async function handler(req, res) {
       // Utiliser le prestataire_id de la candidature, jamais celui du payload (évite l'assignation à un tiers)
       const verified_prestataire_id = candCheckData[0].prestataire_id;
 
-      // Vérifier la limite mensuelle du prestataire avant l'assignation
+      // Vérifier la limite mensuelle du prestataire avant l'assignation. Même
+      // règle que l'acceptation par le prestataire — une copie d'ici comptait
+      // des prestations et non des jours (23/12/2026).
       if (verified_prestataire_id && isUuid(verified_prestataire_id)) {
-        const limitOk = await (async () => {
-          try {
-            const prRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${verified_prestataire_id}&select=missions_completed_month,trial_exhausted,plan_abonnement,subscription_end_date`, { headers });
-            const prData = await prRes.json();
-            const prDataProfile = Array.isArray(prData) && prData[0];
-            // profiles.plan_abonnement prioritaire — écrit en premier par le webhook Stripe
-            // Le plan vient de `profiles`, jamais de user_metadata. À l'inscription,
-            // le prestataire choisit son abonnement d'un simple appui — Premium ou Elite —
-            // et cette valeur était écrite telle quelle dans user_metadata. Comme
-            // `profiles.plan_abonnement` restait vide tant qu'aucun paiement n'avait eu
-            // lieu, le repli sur user_metadata accordait le quota Elite (999 prestations)
-            // à qui ne l'avait jamais payé. Seul le webhook Stripe renseigne `profiles`.
-            let plan = prDataProfile?.plan_abonnement || "free";
-            // Date de fin lue dans `profiles`, comme le plan — voir api/_abonnement.js.
-            if (abonnementEchu(prDataProfile)) {
-              plan = "free";
-              await retrograderEnGratuit(verified_prestataire_id, SUPABASE_URL, headers, "quota");
-            }
-
-            const trialExhausted = Array.isArray(prData) && prData[0]?.trial_exhausted === true;
-            const basePlanLimit = await limitePlanMensuelle(plan, verified_prestataire_id, SUPABASE_URL, headers);
-            const limit = (trialExhausted && plan === "free") ? 0 : basePlanLimit;
-            if (limit < 999) {
-              // RPC atomique : FOR UPDATE sur la ligne profile pour éviter la race condition
-              const slotRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/check_prestataire_slot`, {
-                method: "POST", headers,
-                body: JSON.stringify({ p_prestataire_id: verified_prestataire_id, p_limit: limit }),
-              });
-              const slots = slotRes.ok ? (await slotRes.json().catch(() => 0)) : 0;
-              if (slots <= 0) return { error: `Limite atteinte — le prestataire a atteint sa limite de ${limit} jour${limit > 1 ? "s" : ""} de prestation par mois pour son plan ${plan}.`, limit_reached: true };
-            }
-            return null;
-          } catch { return { error: "Erreur vérification limite plan", limit_reached: false }; }
-        })();
-        if (limitOk) return res.status(403).json(limitOk);
+        const quota = await quotaMensuelAtteint(verified_prestataire_id, SUPABASE_URL, headers, mission_id);
+        if (quota) {
+          return res.status(403).json(quota.limit_reached
+            ? { error: "Ce prestataire n'a plus assez de jours de prestation disponibles ce mois-ci pour cette demande : choisissez une autre proposition.", limit_reached: true }
+            : quota);
+        }
       }
 
       // Vérifier si la mission a déjà un paiement Stripe — inclure status pour éviter double PaymentIntent
@@ -2331,7 +2366,10 @@ export default async function handler(req, res) {
       // solde de secours plus bas repartirait de zéro (relecture du 21/11/2026).
       // Rien n'est crédité, c'est journalisé.
       const ficheCashbackLue = Boolean(profile);
-      const missionsThisMonth = (profile?.commandes_mois || 0) + missionDayCount;
+      // Journées réellement faites : les journées déclarées absentes ne comptent ni
+      // au palier de cashback du client, ni au quota du prestataire (23/12/2026).
+      const joursFaitsValides = joursAuQuota({ jours_absents: await lireJoursAbsents(mission_id, SUPABASE_URL, headers, "complete") }, missionDayCount);
+      const missionsThisMonth = (profile?.commandes_mois || 0) + joursFaitsValides;
 
       // Calcul du taux selon palier — lu depuis platform_settings pour rester synchronisé avec le BO
       let CASHBACK_TIERS = [
@@ -2569,7 +2607,7 @@ export default async function handler(req, res) {
       if (mission.prestataire_id) console.log(`[complete] versement programmé au ${new Date(echeanceVersement).toISOString()} — prestation ${mission_id}`);
 
       // Le quota du mois — partagé avec la validation automatique (cron).
-      if (mission.prestataire_id) await compterAuQuota(mission.prestataire_id, missionDayCount, SUPABASE_URL, headers, "complete");
+      if (mission.prestataire_id) await compterAuQuota(mission.prestataire_id, joursFaitsValides, SUPABASE_URL, headers, "complete");
 
       return res.status(200).json({ success: true, montantTotal: partPrestataire, totalClient, cashbackEarned, newBalance });
     }
@@ -2764,7 +2802,7 @@ export default async function handler(req, res) {
       // l'identifiant part directement dans une URL PostgREST.
       if (!isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
 
-      const mr = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,status,client_id,prestataire_id,metier,sector,date,date_debut,date_fin,heure_debut,hours,started_at,validation_prestataire,titre,montant_total,payout_due_at`, { headers });
+      const mr = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,status,client_id,prestataire_id,metier,sector,date,date_debut,date_fin,heure_debut,hours,started_at,arrived_at,arrival_delay_minutes,arrivee_localisation,identite_statut,validation_prestataire,titre,montant_total,payout_due_at`, { headers });
       const missions = await mr.json();
       const mission = Array.isArray(missions) && missions[0];
       if (!mission) return res.status(404).json({ error: "Prestation introuvable" });
@@ -2779,8 +2817,11 @@ export default async function handler(req, res) {
       // a confirmé la fin. Le passage en `disputed` la fait sortir du filtre
       // `status=eq.assigned` de l'auto-validation : les fonds cessent d'être
       // libérables tant que le litige n'est pas tranché.
+      // Même chose quand le prestataire a signalé son arrivée à l'heure sans
+      // démarrer : le client ne peut plus annuler de lui-même (arrivee_signalee),
+      // le litige est son seul recours (23/12/2026).
       const contestableAvantValidation =
-        mission.status === "assigned" && mission.validation_prestataire;
+        mission.status === "assigned" && (mission.validation_prestataire || arriveeSignaleeATemps(mission));
       if (mission.status !== "completed" && !contestableAvantValidation) {
         return res.status(400).json({
           error: "Un litige ne peut être signalé qu'une fois la prestation terminée.",
@@ -2847,6 +2888,10 @@ export default async function handler(req, res) {
         console.error(`[dispute] passage en litige refusé pour ${mission_id} : ${patchLitige.status}`);
         return res.status(409).json({ error: "Ce signalement n'a pas pu être enregistré — la prestation a peut-être changé d'état. Rechargez la page." });
       }
+
+      // La date d'ouverture, que la base ne portait pas : la relance quotidienne
+      // des litiges sans décision en a besoin (api/_litiges.js, 23/12/2026).
+      await ecrireJournalLitige(mission_id);
 
       // Ticket de support. Son échec était également ignoré : le backoffice liste les
       // prestations en litige, le litige ne disparaissait donc pas complètement, mais
@@ -4170,7 +4215,7 @@ export default async function handler(req, res) {
       if (!isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
 
       const mRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,client_id,prestataire_id,status,stripe_payment_intent,montant_total,metier,sector,date,heure_debut,hours,tarif_horaire,date_debut,date_fin,arrived_at,started_at,validation_prestataire,heures_ajoutees_detail,extra_hours_appliquees,extra_hours_tarif,extra_hours_payment_intent,heures_ajoutees_total`,
+        `${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,client_id,prestataire_id,status,stripe_payment_intent,montant_total,metier,sector,date,heure_debut,hours,tarif_horaire,date_debut,date_fin,arrived_at,arrival_delay_minutes,arrivee_localisation,identite_statut,started_at,validation_prestataire,heures_ajoutees_detail,extra_hours_appliquees,extra_hours_tarif,extra_hours_payment_intent,heures_ajoutees_total`,
         { headers }
       );
       const mData = await mRes.json();
@@ -4190,6 +4235,17 @@ export default async function handler(req, res) {
         return res.status(409).json({
           code: "presence_declaree",
           error: "Le prestataire a confirmé être intervenu. Si ce n'est pas le cas, signalez-le : notre équipe examine la situation et vous répond sous 72 h.",
+        });
+      }
+      // Le prestataire a signalé son arrivée à l'heure, la prestation n'a pas
+      // démarré : client absent, ou désaccord sur place. Ni l'annulation ni le
+      // « personne n'est venu » ne remboursent d'office — l'équipe tranche par
+      // un litige, qui gèle le versement (api/_annulation.js, 23/12/2026).
+      if (arriveeSignaleeATemps(mission)) {
+        return res.status(409).json({
+          code: "arrivee_signalee",
+          error: "Le prestataire est arrivé sur place à l'heure prévue (position vérifiée ou identité confirmée) : la prestation ne peut plus être annulée d'ici. "
+               + "Si elle n'a pas pu avoir lieu, signalez-le : notre équipe examine la situation et vous répond sous 72 h. Le paiement reste bloqué d'ici là.",
         });
       }
       // Une prestation COMMENCÉE ne s'annule plus : l'annulation rendait tout
@@ -4653,6 +4709,156 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true });
     }
 
+    // declarer_absence : une journée d'une série de plusieurs jours n'aura pas lieu
+    // (23/12/2026). Le prestataire la déclare à l'avance ou le jour même ; le
+    // client la signale le jour même, passé un délai. La journée est rendue au
+    // client — son prix et sa part des frais —, ni versée, ni facturée, ni
+    // comptée au quota. Règles et calculs : api/_absences.js.
+    if (action === "declarer_absence") {
+      const caller = await verifyUser(req, SUPABASE_URL, SERVICE_ROLE_KEY);
+      if (!caller) return res.status(401).json({ error: "Non authentifié" });
+      const { mission_id } = payload;
+      const jour = String(payload.jour || "").slice(0, 10);
+      if (!mission_id || !isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) return res.status(400).json({ error: "Journée invalide" });
+      const mRes = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=*`, { headers });
+      const mData = await mRes.json().catch(() => null);
+      if (!mRes.ok || !Array.isArray(mData)) {
+        console.error(`[declarer_absence] prestation ${mission_id} illisible (${mRes.status})`);
+        return res.status(502).json({ error: "La prestation n'a pas pu être lue. Réessayez." });
+      }
+      const mission = mData[0];
+      if (!mission) return res.status(404).json({ error: "Prestation introuvable" });
+      const role = caller.id === mission.client_id ? "client" : caller.id === mission.prestataire_id ? "prestataire" : null;
+      if (!role) return res.status(403).json({ error: "Non autorisé" });
+
+      const aujourdHui = dateDuJourFr();
+      const refus = refusAbsence(mission, {
+        role, jour, aujourdHui, joursDeLaSerie: joursCouverts(mission), maintenant: Date.now(),
+        debutDuJourMs: debutPrestationMs(jour, mission.heure_debut),
+        dejaEcourtee: String(mission.cancellation_reason || "").includes(`Journée du ${jour} écourtée`),
+      });
+      if (refus) return res.status(409).json({ error: refus });
+
+      const jours = nombreDeJours(mission);
+      const { heures, prix, frais } = montantsAbsence(mission, { jours, fraisRetenus: montantsDeCloture(mission).fraisService });
+      const ajouts = ajoutsNonFaits(mission, { aujourdHui: jour, heuresFaites: 0, heuresBase: heures, annulerReste: false, dejaEcourtee: false });
+      const cle = (process.env.STRIPE_SECRET_KEY || "").replace(/\s/g, "");
+      const parWallet = String(mission.stripe_payment_intent || "").startsWith("wallet_");
+      if ((prix + frais > 0 && !parWallet && mission.stripe_payment_intent && !cle) || (ajouts.valeur > 0 && !cle)) {
+        return res.status(500).json({ error: "Le remboursement est indisponible — la journée n'a pas été enregistrée. Réessayez, ou contactez le support." });
+      }
+
+      // 1. L'écriture d'abord, gardée : la base refuse une journée déjà inscrite.
+      // Deux déclarations simultanées ne rendent donc jamais deux fois la même journée.
+      const brut = Array.isArray(mission.jours_absents) ? mission.jours_absents : [];
+      const entree = { jour, par: role, prix, frais, ajouts: ajouts.valeur, le: new Date().toISOString() };
+      const avant = {
+        jours_absents: brut,
+        heures_perdues: Number(mission.heures_perdues) || 0,
+        montant_total: Number(mission.montant_total) || 0,
+        ...(ajouts.valeur > 0 ? { ...cumulsAjouts(mission, detailAjouts(mission)), montant_heures_ajoutees: Number(mission.montant_heures_ajoutees) || 0 } : {}),
+      };
+      const apres = {
+        jours_absents: [...brut, entree],
+        heures_perdues: Math.round(((Number(mission.heures_perdues) || 0) + heures) * 100) / 100,
+        montant_total: Math.max(0, Math.round(((Number(mission.montant_total) || 0) - frais - ajouts.valeur) * 100) / 100),
+        ...(ajouts.valeur > 0 ? {
+          ...cumulsAjouts(mission, ajouts.detail),
+          montant_heures_ajoutees: Math.max(0, Math.round(((Number(mission.montant_heures_ajoutees) || 0) - ajouts.valeur) * 100) / 100),
+        } : {}),
+      };
+      const garde = `id=eq.${mission_id}&status=eq.assigned&jours_absents=not.cs.${encodeURIComponent(JSON.stringify([{ jour }]))}`;
+      const w = await fetch(`${SUPABASE_URL}/rest/v1/missions?${garde}`, {
+        method: "PATCH", headers: { ...headers, "Prefer": "return=representation" }, body: JSON.stringify(apres),
+      });
+      const wTexte = await w.text().catch(() => "");
+      if (!w.ok) {
+        console.error(`[declarer_absence] écriture refusée pour ${mission_id} ${jour} (${w.status}) : ${wTexte.slice(0, 300)}`);
+        if (/jours_absents/.test(wTexte)) {
+          return res.status(503).json({ error: "Le signalement d'une journée non assurée n'est pas encore disponible. Écrivez à direction@alane.fr." });
+        }
+        return res.status(500).json({ error: "La journée n'a pas pu être enregistrée. Réessayez." });
+      }
+      let ecrites = [];
+      try { ecrites = JSON.parse(wTexte); } catch { ecrites = []; /* corps vide : traité comme aucune ligne écrite */ }
+      if (!Array.isArray(ecrites) || !ecrites.length) {
+        return res.status(409).json({ error: "Cette journée est déjà signalée comme non assurée, ou la prestation a changé entre-temps." });
+      }
+      const annulerEcriture = async (motif) => {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}`, {
+          method: "PATCH", headers: { ...headers, "Prefer": "return=minimal" }, body: JSON.stringify(avant),
+        }).catch(e => ({ ok: false, status: e.message }));
+        if (!r.ok) console.error(`[declarer_absence] ⚠️ ${mission_id} ${jour} : absence inscrite mais ${motif}, et l'inscription n'a pas pu être retirée (${r.status}) — À CORRIGER À LA MAIN.`);
+      };
+
+      // 2. Le remboursement de la journée : son prix et sa part des frais.
+      const aRendre = Math.round((prix + frais) * 100) / 100;
+      let rendu = 0;
+      if (aRendre > 0 && parWallet) {
+        try {
+          const profR = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${mission.client_id}&select=prepaid_balance`, { headers });
+          const profData = await profR.json().catch(() => null);
+          if (!profR.ok || !Array.isArray(profData) || !profData[0]) throw new Error(`solde illisible (${profR.status})`);
+          const nouveau = Math.round(((Number(profData[0].prepaid_balance) || 0) + aRendre) * 100) / 100;
+          await ecrireVerifie(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${mission.client_id}`, { prepaid_balance: nouveau }, headers, "declarer_absence/recrédit portefeuille");
+          rendu = aRendre;
+        } catch (e) {
+          console.error(`[declarer_absence] recrédit du portefeuille impossible pour ${mission_id} ${jour} :`, e.message);
+          await annulerEcriture("le portefeuille n'a pas été recrédité");
+          return res.status(500).json({ error: "Le remboursement a échoué — la journée n'a pas été enregistrée. Réessayez." });
+        }
+      } else if (aRendre > 0 && mission.stripe_payment_intent) {
+        try {
+          const centimes = await plafonnerRemboursement(Math.round(aRendre * 100), mission, SUPABASE_URL, headers);
+          if (centimes > 0) {
+            const rf = await fetch("https://api.stripe.com/v1/refunds", {
+              method: "POST",
+              headers: { "Authorization": `Bearer ${cle}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `absence-${mission_id}-${jour}` },
+              body: new URLSearchParams({ payment_intent: mission.stripe_payment_intent, amount: String(centimes), reason: "requested_by_customer" }).toString(),
+            });
+            const rfData = await rf.json().catch(() => null);
+            if (!rfData?.id) throw new Error(JSON.stringify(rfData?.error || rfData || rf.status).slice(0, 200));
+            rendu = centimes / 100;
+          }
+        } catch (e) {
+          console.error(`[declarer_absence] remboursement Stripe refusé pour ${mission_id} ${jour} :`, e.message);
+          await annulerEcriture("le remboursement a échoué");
+          return res.status(500).json({ error: "Le remboursement a échoué — la journée n'a pas été enregistrée. Réessayez, ou contactez le support." });
+        }
+      }
+
+      // 3. Les prestations supplémentaires prévues ce jour-là, réglées à part.
+      let ajoutsRendus = true;
+      if (ajouts.valeur > 0) {
+        const rA = await rembourserAjoutsNonFaits(ajouts.parPaiement, cle, `absence-${jour}`, "declarer_absence");
+        rendu = Math.round((rendu + (Number(rA.centimes) || 0) / 100) * 100) / 100;
+        if (!rA.ok) {
+          ajoutsRendus = false;
+          console.error(`[declarer_absence] ⚠️ prestations supplémentaires du ${jour} NON remboursées sur ${mission_id} (${ajouts.valeur.toFixed(2)} € dus) — absence enregistrée quand même. À FAIRE À LA MAIN.`);
+          await ticketHeuresAjoutees({ missionId: mission_id, evenement: `absence du ${jour}`, contexte: "declarer_absence",
+            parPaiement: ajouts.parPaiement || {}, centimesRendus: Number(rA.centimes) || 0, userId: mission.client_id,
+            explication: "Journée non assurée : la prestation supplémentaire prévue ce jour-là n'a pas pu être entièrement remboursée." },
+          SUPABASE_URL, headers);
+        }
+      }
+
+      // 4. Chacun est prévenu.
+      const jourFr = new Date(`${jour}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
+      const label = mission.titre || mission.metier || "votre prestation";
+      const montantTexte = euros(rendu || aRendre);
+      if (role === "prestataire") {
+        await notifier({ user_id: mission.client_id, type: "mission", title: "📅 Journée annulée par le prestataire",
+          body: `Votre prestataire ne pourra pas assurer la journée du ${jourFr} (« ${label} »). Elle vous est remboursée : ${montantTexte}. Les autres journées sont maintenues.` },
+          SUPABASE_URL, headers).catch(e => console.error("[declarer_absence] avis au client non envoyé :", e?.message));
+      } else {
+        await notifier({ user_id: mission.prestataire_id, type: "mission", title: "📅 Journée signalée par le client",
+          body: `Le client a signalé que la journée du ${jourFr} (« ${label} ») n'a pas été assurée : elle ne vous sera pas versée. Si vous êtes intervenu, écrivez à direction@alane.fr.` },
+          SUPABASE_URL, headers).catch(e => console.error("[declarer_absence] avis au prestataire non envoyé :", e?.message));
+      }
+      return res.status(200).json({ ok: true, jour, rembourse: rendu || aRendre, prix, frais, ajouts: ajouts.valeur, ajouts_rendus: ajoutsRendus });
+    }
+
     if (action === "cancel_in_progress") {
       const caller = await verifyUser(req, SUPABASE_URL, SERVICE_ROLE_KEY);
       if (!caller) return res.status(401).json({ error: "Non authentifié" });
@@ -4719,6 +4925,13 @@ export default async function handler(req, res) {
       // ajoutait de nouveau ses heures à `heures_perdues`, que le prestataire
       // perdait à la clôture. Le motif écrit lors du premier appel en fait foi.
       const dejaEcourtee = String(mission.cancellation_reason || "").includes(`Journée du ${aujourdHui} écourtée`);
+      // Journées déclarées absentes (23/12/2026) : déjà rendues au client. Celle
+      // d'aujourd'hui ne s'interrompt pas, et celles à venir ne se rendent pas deux
+      // fois quand le client arrête la série.
+      const absents = joursAbsents({ jours_absents: await lireJoursAbsents(mission_id, SUPABASE_URL, headers, "cancel_in_progress") }).map(e => e.jour);
+      const absentAujourdHui = absents.includes(aujourdHui);
+      const absentsAVenir = absents.filter(j => j > aujourdHui).length;
+      const absentsJusquAujourdHui = absents.filter(j => j <= aujourdHui).length;
       const debutDuJour = debutPrestationMs(aujourdHui, mission.heure_debut);
       // Un démarrage en retard ne compte pas le retard comme du travail fait,
       // quand il est déjà réglé ailleurs : décalage accepté (fin repoussée) ou
@@ -4734,7 +4947,7 @@ export default async function handler(req, res) {
       const ajoutDuJour = detailAjouts(mission).filter(l => l.jour === aujourdHui).reduce((t, l) => t + l.heures, 0);
       const heuresDuJour = Math.min(Math.ceil(elapsedHours), totalHours + ajoutDuJour);
       // Déjà écourtée : ses heures non faites sont déjà comptées.
-      const heuresPerduesDuJour = dejaEcourtee ? 0 : Math.max(0, totalHours - heuresDuJour);
+      const heuresPerduesDuJour = (dejaEcourtee || absentAujourdHui) ? 0 : Math.max(0, totalHours - heuresDuJour);
 
       // Journées ANTÉRIEURES à aujourd'hui, donc entièrement accomplies. Une
       // prestation d'une seule date n'en compte aucune.
@@ -4753,7 +4966,7 @@ export default async function handler(req, res) {
 
       // Heures dues pour tout ce qui a été fait : les journées complètes
       // derrière nous, plus celles d'aujourd'hui.
-      const billedHours = joursEcoules * totalHours + heuresDuJour;
+      const billedHours = Math.max(0, joursEcoules - absents.filter(j => j < aujourdHui).length) * totalHours + (absentAujourdHui ? 0 : heuresDuJour);
 
       // Le client choisit ce qu'il advient des journées suivantes. Par défaut
       // on n'arrête QUE la journée en cours : arrêter l'après-midi du mercredi
@@ -4771,7 +4984,12 @@ export default async function handler(req, res) {
       // jours qu'il ne ferait pas. Masqué tant que l'interruption d'une série
       // échouait toujours (date illisible, corrigée le 01/10/2026) ; relecture
       // du 02/10/2026.
-      const joursRestants = annulerReste ? Math.max(0, joursPrestation - joursEcoules - 1) : 0;
+      if (absentAujourdHui && !annulerReste) {
+        return res.status(409).json({ error: "Cette journée est signalée comme non assurée : elle vous a déjà été remboursée." });
+      }
+      const joursRestantsBruts = annulerReste ? Math.max(0, joursPrestation - joursEcoules - 1) : 0;
+      // Les journées à venir déjà déclarées absentes sont déjà rendues (23/12/2026).
+      const joursRestants = Math.max(0, joursRestantsBruts - (annulerReste ? absentsAVenir : 0));
 
       const originalMontant = Number(mission.montant_total) || 0;
 
@@ -5033,7 +5251,7 @@ export default async function handler(req, res) {
       // jour, pas les journées annulées. Elle quittait les « en cours » sans y
       // être ajoutée : la place se libérait (relecture du 15/10/2026, `e2e/96`).
       if (annulerReste && proratedAmount > 0 && mission.prestataire_id) {
-        await compterAuQuota(mission.prestataire_id, Math.max(1, joursPrestation - joursRestants), SUPABASE_URL, headers, "cancel_in_progress");
+        await compterAuQuota(mission.prestataire_id, Math.max(1, joursPrestation - joursRestantsBruts - absentsJusquAujourdHui), SUPABASE_URL, headers, "cancel_in_progress");
       }
 
       // Décalage jamais arbitré, prestation arrêtée : elle se clôt ICI, et la
@@ -5955,6 +6173,7 @@ export default async function handler(req, res) {
       if (!mission_id || !isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
       let courant = mission_id;
       let arretees = 0;
+      let derniere = null;
       for (let i = 0; courant && i < 120; i++) {
         const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${courant}&client_id=eq.${caller.id}`, {
           method: "PATCH", headers: { ...headers, "Prefer": "return=representation" },
@@ -5970,6 +6189,7 @@ export default async function handler(req, res) {
           break;
         }
         arretees++;
+        derniere = rows[0];
         const fr = await fetch(`${SUPABASE_URL}/rest/v1/missions?parent_mission_id=eq.${courant}&select=id&limit=1`, { headers });
         const fils = await fr.json().catch(() => null);
         if (!fr.ok || !Array.isArray(fils)) {
@@ -5979,6 +6199,17 @@ export default async function handler(req, res) {
         courant = fils[0]?.id || null;
       }
       console.log(`[arreter_serie] ${caller.id} arrête la série de ${mission_id} (${arretees} prestation(s))`);
+      // Le prestataire venait chaque semaine : rien ne lui disait que la série
+      // s'arrêtait (revue du 23/12/2026). Les semaines déjà réservées restent
+      // prévues — seule leur annulation, avec ses règles, les retire.
+      if (derniere?.prestataire_id) {
+        await notifier({
+          user_id: derniere.prestataire_id, type: "mission", ref_id: derniere.id,
+          title: "Série hebdomadaire arrêtée",
+          body: `Le client a arrêté la série « ${derniere.metier || derniere.sector || "Prestation"} » : aucune nouvelle semaine ne vous sera proposée. `
+            + "Les prestations déjà réservées restent prévues.",
+        }, SUPABASE_URL, headers).catch(e => console.error("[arreter_serie] prestataire non prévenu :", e?.message));
+      }
       return res.status(200).json({ success: true, arretees });
     }
 
@@ -6196,6 +6427,24 @@ export default async function handler(req, res) {
         fetch(`${SUPABASE_URL}/rest/v1/missions?prestataire_id=eq.${caller.id}&status=eq.assigned&select=id,sector,metier,date,date_debut,date_fin,heure_debut,hours,actual_hours,tarif_horaire,client_id,titre,ville,adresse,description,validation_prestataire,status,arrived_at,started_at,extra_hours_requested,extra_hours_status,extra_hours_tarif,extra_hours_appliquees,extra_hours_portee,extra_hours_jours,montant_heures_ajoutees,heures_ajoutees_dernier_jour,delay_status,arrival_delay_minutes&order=created_at.desc`, { headers }),
       ]);
       const [pending, assigned] = await Promise.all([r1.json(), r2.json()]);
+      // Journées absentes des séries en cours (23/12/2026), lues à part : la liste
+      // ci-dessus nomme ses colonnes, et une colonne absente (migration non passée)
+      // ferait échouer toute la lecture.
+      if (Array.isArray(assigned) && assigned.length) {
+        try {
+          const ra = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=in.(${assigned.map(m => m.id).join(",")})&select=id,jours_absents`, { headers });
+          const da = ra.ok ? await ra.json().catch(() => null) : null;
+          if (Array.isArray(da)) {
+            const parId = Object.fromEntries(da.map(l => [l.id, Array.isArray(l.jours_absents) ? l.jours_absents : []]));
+            for (const m of assigned) m.jours_absents = parId[m.id] || [];
+          } else if (!ra.ok) {
+            const t = await ra.text().catch(() => "");
+            if (!/jours_absents/.test(t)) console.error(`[my_missions] journées absentes illisibles (${ra.status})`);
+          }
+        } catch (e) {
+          console.error("[my_missions] journées absentes illisibles :", e.message);
+        }
+      }
       const pendingList = Array.isArray(pending) ? pending : [];
       const nowIso = new Date().toISOString();
       const expired = pendingList.filter(m => m.acceptance_deadline && m.acceptance_deadline < nowIso);
@@ -6310,7 +6559,7 @@ export default async function handler(req, res) {
 
       // Vérification quota (même logique que `accept`) — vérification atomique via RPC
       if (response === "accept") {
-        const quotaResult = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers);
+        const quotaResult = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers, mission_id);
         if (quotaResult) return res.status(403).json(quotaResult);
       }
 
@@ -6649,7 +6898,7 @@ export default async function handler(req, res) {
             title: portee?.portee === "commande" ? "✏️ Demande de modification de commande" : "⏱ Demande de prestation supplémentaire",
             body: portee?.portee === "commande"
               ? `Le client souhaite ajouter ${eh}h par jour sur les ${portee.jours} journée${portee.jours > 1 ? "s" : ""} à venir de la prestation. Acceptez ou refusez depuis l'application.`
-              : `Le client souhaite prolonger la prestation de ${eh}h supplémentaire${eh > 1 ? "s" : ""}${portee ? " aujourd'hui" : ""}. Acceptez ou refusez depuis l'application.`,
+              : `Le client souhaite prolonger la prestation de ${eh} h${portee ? " aujourd'hui" : ""}. Acceptez ou refusez depuis l'application.`,
             ref_id: mission_id,
           }, SUPABASE_URL, headers).catch(e => console.error("[missions/request_extra_hours] échec ignoré :", e?.message));
 
@@ -6670,7 +6919,7 @@ export default async function handler(req, res) {
                 subject: "⏱ Demande de prestation supplémentaire",
                 html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;background:#0A1628;color:#fff;padding:32px;border-radius:16px">
                   <h2 style="color:#A29BFE;margin:0 0 12px">⏱ Prestation supplémentaire demandée</h2>
-                  <p>Le client souhaite prolonger la prestation de <strong style="color:#fff">${eh}h supplémentaire${eh > 1 ? "s" : ""}</strong>.</p>
+                  <p>Le client souhaite prolonger la prestation de <strong style="color:#fff">${eh} h</strong>.</p>
                   <p style="margin-top:12px">Ouvrez l'application pour accepter ou refuser cette demande :</p>
                   <p style="margin-top:16px"><a href="${appUrl()}" style="display:inline-block;background:#10D98F;color:#fff;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:700;font-size:15px">Ouvrir ALANE</a></p>
                   <p style="margin-top:24px;color:rgba(255,255,255,0.5);font-size:12px">L'équipe ALANE · <a href="https://www.alane.fr" style="color:#7C6FE0;text-decoration:none;">www.alane.fr</a></p>
@@ -6683,7 +6932,7 @@ export default async function handler(req, res) {
         // Web push au prestataire
         sendPushToUser(mission.prestataire_id, {
           title: "⏱ Demande de prestation supplémentaire",
-          body: `Le client souhaite prolonger la prestation de ${eh}h supplémentaire${eh > 1 ? "s" : ""}. Acceptez ou refusez dans l'app.`,
+          body: `Le client souhaite prolonger la prestation de ${eh} h. Acceptez ou refusez dans l'app.`,
           url: "/",
         }, SUPABASE_URL, headers).catch(e => console.error("[missions/request_extra_hours] échec ignoré :", e?.message));
       }
@@ -7965,7 +8214,16 @@ export default async function handler(req, res) {
       // en accorde 2 hors offre de lancement. Un prestataire aurait donc lu « 2/10 »
       // en étant déjà bloqué. Le calcul du quota vit ici, l'affichage le suit.
       const limiteMensuelle = await limitePlanMensuelle(plan, caller.id, SUPABASE_URL, headers);
-      return res.status(200).json({ plan, trial_exhausted: trialExhausted, limite_mensuelle: limiteMensuelle });
+      // Les jours déjà comptés, par la règle de `quotaMensuelAtteint` : faits ce
+      // mois-ci, plus ceux des prestations acceptées. L'écran comptait des
+      // prestations (« 1/2 » pour une série de dix jours) — 23/12/2026.
+      let joursUtilises = null;
+      try {
+        joursUtilises = await joursDuQuotaUtilises(caller.id, SUPABASE_URL, headers);
+      } catch (e) {
+        console.error("[refresh_plan] jours utilisés illisibles :", e.message);
+      }
+      return res.status(200).json({ plan, trial_exhausted: trialExhausted, limite_mensuelle: limiteMensuelle, jours_utilises: joursUtilises });
     }
 
     // ── Annuler l'abonnement Stripe (fin de période) ─────────────────────────

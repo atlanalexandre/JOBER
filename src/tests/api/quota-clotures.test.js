@@ -95,11 +95,13 @@ describe("validation forcée et arrêt complet", () => {
   const missions = readFileSync(new URL("../../../api/missions.js", import.meta.url), "utf8");
   it("la validation forcée compte par la fonction commune, chaque journée", () => {
     const bloc = bo.slice(bo.indexOf('if (action === "force_complete_mission")'), bo.indexOf('if (action === "manual_refund")'));
-    expect(bloc).toMatch(/compterAuQuota\(m\.prestataire_id, jours, SUPABASE_URL, headers, "bo\/force_complete"\)/);
+    // Chaque journée, moins les journées déclarées absentes (23/12/2026).
+    expect(bloc).toMatch(/compterAuQuota\(m\.prestataire_id, joursAuQuota\(\{ jours_absents: await lireJoursAbsents\(m\.id, SUPABASE_URL, headers, "bo\/force_complete"\) \}, jours\), SUPABASE_URL, headers, "bo\/force_complete"\)/);
     expect(bloc).not.toMatch(/currentMC \+ 1/);
   });
   it("l'arrêt complet d'une prestation en cours compte les journées faites", () => {
     const bloc = missions.slice(missions.indexOf('if (action === "cancel_in_progress")'));
-    expect(bloc).toMatch(/compterAuQuota\(mission\.prestataire_id, Math\.max\(1, joursPrestation - joursRestants\)/);
+    // Les journées faites : toutes jusqu'à aujourd'hui, moins celles déclarées absentes (23/12/2026).
+    expect(bloc).toMatch(/compterAuQuota\(mission\.prestataire_id, Math\.max\(1, joursPrestation - joursRestantsBruts - absentsJusquAujourdHui\)/);
   });
 });

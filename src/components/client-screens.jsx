@@ -17,13 +17,16 @@ import { activerNotifications, envoyerNotificationTest, etatNotifications, LIBEL
 import { choisirTheme, themeClairEnregistre } from "../lib/theme.js";
 import { useResponsive } from "../hooks/useResponsive.js";
 import { etatAccueil, debutMs } from "../lib/accueil.js";
-import { fenetreHeuresSupp, finPremierJourMs } from "../../api/_temps.js";
+import { fenetreHeuresSupp, finPremierJourMs, dateDuJourFr, debutPrestationMs } from "../../api/_temps.js";
+import { joursAbsents, seuilAbsenceMin } from "../../api/_absences.js";
 import { prixHeuresSupp, surPlusieursJours, porteeDemande } from "../../api/_heures_supp.js";
 import { libelleConstat } from "../../api/_localisation.js";
 import { joursCouverts, premiereIndisponibilite } from "../../api/_creneaux.js";
 import { lireJsonAvecReprise } from "../lib/lecture.js";
 import { prestationsDuMois } from "../lib/planning.js";
 import { adresseAProposer, adresseComplete } from "../lib/adresse-facturation.js";
+import { libellePeriode } from "../lib/periode.js";
+import { arriveeSignaleeATemps } from "../../api/_annulation.js";
 import { StripePaymentScreen } from "./payment.jsx";
 
 // Un prestataire exerce-t-il dans ce secteur, ce métier ?
@@ -364,11 +367,15 @@ export function SettingsScreen({ role, onNavigate, onBack, onLogout }) {
       if(!user) return;
       setUserEmail(user.email||"");
       const m = user.user_metadata || {};
+      // L'adresse, sans condition de rôle : à un rechargement direct de /settings, le rôle
+      // n'est pas encore connu, et ces champs restaient vides — le prochain enregistrement
+      // effaçait alors la rue (23/12/2026). Ils ne s'affichent et ne s'enregistrent que
+      // dans le bloc client.
+      setCpAdresse(m.adresse||"");
+      setCpCodePostal(m.code_postal||"");
+      setCpVille(m.ville||"");
       if(role === "client") {
         setClientMeta(m);
-        setCpAdresse(m.adresse||"");
-        setCpCodePostal(m.code_postal||"");
-        setCpVille(m.ville||"");
         setCpVolume(m.volume_horaire||"");
         setCpFrequence(m.frequence_besoins||"");
         setCpIban(m.rib||"");
@@ -390,9 +397,12 @@ export function SettingsScreen({ role, onNavigate, onBack, onLogout }) {
             // Sans condition de rôle : à un rechargement direct de /settings, l'écran
             // se monte avant que le rôle soit connu. Ces champs n'apparaissent et ne
             // s'enregistrent que dans le bloc client.
-            if(p.adresse || p.code_postal || p.ville){
-              setCpAdresse(p.adresse||""); setCpCodePostal(p.code_postal||""); setCpVille(p.ville||"");
-            }
+            // Champ par champ : un profil qui n'a qu'une ville ou un code postal ne doit
+            // pas vider la rue lue dans user_metadata — l'enregistrement suivant
+            // l'aurait effacée partout (relecture du 23/12/2026).
+            if(p.adresse) setCpAdresse(p.adresse);
+            if(p.code_postal) setCpCodePostal(p.code_postal);
+            if(p.ville) setCpVille(p.ville);
           }
         });
       setEditTelephone(m.telephone||"");
@@ -7117,6 +7127,16 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
         body: JSON.stringify({ action: "cancel_client", mission_id: selected.id, penalty }),
       });
       const data = await res.json();
+      // Prestataire arrivé à l'heure : plus d'annulation d'ici, un signalement
+      // que l'équipe examine (23/12/2026).
+      if (res.status === 409 && data.code === "arrivee_signalee") {
+        setShowCancelConfirm(false);
+        showToast(data.error);
+        setDisputeMsg("La prestation n'a pas eu lieu, bien que le prestataire ait signalé son arrivée.");
+        setShowDisputeModal(selected.id);
+        setCancelling(false);
+        return;
+      }
       if (!res.ok) throw new Error(data.error || "Erreur");
       setMissions(ms => ms.map(m => m.id === selected.id ? { ...m, status: "cancelled" } : m));
       setSelected(null);
@@ -7138,6 +7158,13 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
       setShowDisputeModal(selected.id);
       return;
     }
+    // Arrivée signalée sans démarrage : le serveur ne rembourse plus d'office
+    // (arrivee_signalee, 23/12/2026) — c'est un litige, que l'équipe tranche.
+    if (arriveeSignaleeATemps(selected)) {
+      setDisputeMsg("La prestation n'a pas eu lieu, bien que le prestataire ait signalé son arrivée.");
+      setShowDisputeModal(selected.id);
+      return;
+    }
     setAbsenceEnCours(true);
     try {
       const { data: sd } = await supabase.auth.getSession();
@@ -7148,6 +7175,11 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
         body: JSON.stringify({ action: "cancel_client", mission_id: selected.id, motif: "absence_prestataire" }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.code === "arrivee_signalee") {
+        setDisputeMsg("La prestation n'a pas eu lieu, bien que le prestataire ait signalé son arrivée.");
+        setShowDisputeModal(selected.id);
+        return;
+      }
       if (res.status === 409 && data.code === "presence_declaree") {
         setSelected(prev => prev ? { ...prev, validation_prestataire: true } : prev);
         setDisputeMsg("Le prestataire n'est pas venu : il n'a jamais signalé son arrivée, et personne ne s'est présenté.");
@@ -7274,7 +7306,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
         mode="supplement"
         description={Number(paiementSupp.extra_hours_jours) > 1
           ? `Modification de commande : +${paiementSupp.extra_hours_requested} h × ${paiementSupp.extra_hours_jours} journées`
-          : `${paiementSupp.extra_hours_requested} h supplémentaire${Number(paiementSupp.extra_hours_requested) > 1 ? "s" : ""}`}
+          : `Prestation supplémentaire : ${paiementSupp.extra_hours_requested} h`}
         onBack={() => setPaiementSupp(null)}
         onSuccess={async (intentId) => {
           try {
@@ -7324,7 +7356,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
             <div>
               <h2 style={{ color:C.white, fontSize:18, fontWeight:800, margin:"0 0 4px" }}>{selected.metier || sector?.label}</h2>
               <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
-                {selected.date && <span style={{ color:"rgba(255,255,255,0.6)", fontSize:12 }}>📅 {formatDateFr(selected.date)}</span>}
+                {selected.date && <span style={{ color:"rgba(255,255,255,0.6)", fontSize:12 }}>📅 {libellePeriode(selected, formatDateFr)}</span>}
                 {selected.started_at
                   ? <span style={{ color:"rgba(255,255,255,0.6)", fontSize:12 }}>🕐 {new Date(selected.started_at).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}</span>
                   : selected.heure_debut && <span style={{ color:"rgba(255,255,255,0.6)", fontSize:12 }}>🕐 {selected.heure_debut}</span>}
@@ -7454,6 +7486,63 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                     </button>
                   )}
                 </div>
+              </div>
+            );
+          })()}
+          {/* Série commencée : l'absence d'une journée (23/12/2026). Le client signale
+              le jour même que le prestataire n'est pas venu ; la journée lui est
+              rendue — prix et frais —, et n'est ni versée ni facturée. Le
+              prestataire, lui, déclare son absence depuis son espace. Règles :
+              api/_absences.js. */}
+          {selected.status === "assigned" && selected.started_at && joursCouverts(selected).length > 1 && (() => {
+            const jours = joursCouverts(selected);
+            const absents = joursAbsents(selected);
+            const aujourdHui = dateDuJourFr();
+            const debutDuJour = debutPrestationMs(aujourdHui, selected.heure_debut);
+            const seuil = seuilAbsenceMin(selected.hours);
+            const finDuJour = debutDuJour === null ? null : debutDuJour + Math.max(1, Number(selected.hours) || 1) * 3600000;
+            const peutSignaler = jours.includes(aujourdHui) && aujourdHui !== jours[0]
+              && !absents.some(e => e.jour === aujourdHui) && !selected.validation_prestataire
+              && debutDuJour !== null && Date.now() >= debutDuJour + seuil * 60000 && Date.now() < finDuJour;
+            if (!absents.length && !peutSignaler) return null;
+            const jourCourt = (j) => new Date(`${j}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday:"short", day:"numeric", month:"short", timeZone:"Europe/Paris" });
+            const signaler = async () => {
+              if (!await showConfirm("Signaler que le prestataire n'est pas venu aujourd'hui ? Cette journée vous sera remboursée, frais de service compris. Le prestataire en est prévenu.")) return;
+              try {
+                const { data: sd } = await supabase.auth.getSession();
+                const r = await fetch("/api/missions", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "Authorization": `Bearer ${sd?.session?.access_token || ""}` },
+                  body: JSON.stringify({ action: "declarer_absence", mission_id: selected.id, jour: aujourdHui }),
+                });
+                const j = await r.json().catch(() => ({}));
+                if (!r.ok) { showToast(j.error || "La journée n'a pas pu être signalée.", "error"); return; }
+                showToast(`Journée signalée : ${formatMontant(j.rembourse)} vous seront remboursés.`, "success");
+                setSelected(s => s ? { ...s, jours_absents: [...(Array.isArray(s.jours_absents) ? s.jours_absents : []), { jour: aujourdHui, par: "client" }] } : s);
+              } catch (e) {
+                console.error("[absence] signalement impossible :", e?.message);
+                showToast("Envoi impossible — vérifiez votre connexion.", "error");
+              }
+            };
+            return (
+              <div style={{ background:"rgba(240,180,41,0.07)", border:"1px solid rgba(240,180,41,0.35)", borderRadius:14, padding:"14px 16px", marginTop:16, marginBottom:16 }}>
+                <div style={{ fontWeight:800, color:C.accentGold, fontSize:13.5, marginBottom:6 }}>📅 Journées de la prestation</div>
+                {absents.length > 0 && (
+                  <div style={{ color:C.textSub, fontSize:12.5, lineHeight:1.55, marginBottom: peutSignaler ? 10 : 0 }}>
+                    Journées non assurées, remboursées : {absents.map(e => jourCourt(e.jour)).join(", ")}.
+                  </div>
+                )}
+                {peutSignaler && (
+                  <>
+                    <div style={{ color:C.textSub, fontSize:12.5, lineHeight:1.55, marginBottom:10 }}>
+                      Votre prestataire n&apos;est pas venu aujourd&apos;hui ? Signalez-le : cette journée vous est remboursée, frais de service compris, et les autres journées sont maintenues.
+                    </div>
+                    <button onClick={signaler}
+                      style={{ width:"100%", padding:"11px", borderRadius:10, border:"1px solid rgba(240,180,41,0.5)", background:"rgba(240,180,41,0.1)", color:C.accentGold, fontWeight:700, fontSize:13, cursor:"pointer", fontFamily:"inherit" }}>
+                      Le prestataire n&apos;est pas venu aujourd&apos;hui
+                    </button>
+                  </>
+                )}
               </div>
             );
           })()}
@@ -7814,7 +7903,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                       💶 Prolongation à régler
                     </div>
                     <div style={{ color:C.textSub, fontSize:12, lineHeight:1.7 }}>
-                      Le prestataire accepte <strong style={{ color:C.text }}>{selected.extra_hours_requested} h</strong> supplémentaire{Number(selected.extra_hours_requested) > 1 ? "s" : ""}
+                      Le prestataire accepte la prestation supplémentaire de <strong style={{ color:C.text }}>{selected.extra_hours_requested} h</strong>
                       à <strong style={{ color:C.text }}>{Number(selected.extra_hours_tarif || 0).toFixed(2).replace(".", ",")} €/h</strong>
                       {nbJ > 1 ? <> sur chacune des <strong style={{ color:C.text }}>{nbJ} journées</strong> à venir</> : null}.
                       <br />Prestation {d.partPrestataire.toFixed(2).replace(".", ",")} € · frais de service {d.fraisService.toFixed(2).replace(".", ",")} €
@@ -7871,7 +7960,9 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                 </div>
                 {!selected.started_at && (
                   <div style={{ color:C.textSub, fontSize:12, marginBottom:12, lineHeight:1.5 }}>
-                    ⚠️ Il n'a pourtant jamais signalé son arrivée. Si personne n'est venu, dites-le : notre équipe examine la situation, et le paiement reste bloqué d'ici là.
+                    {selected.arrived_at
+                      ? "⚠️ Il a signalé son arrivée, mais n'a jamais démarré la prestation. Si elle n'a pas eu lieu, dites-le : notre équipe examine la situation, et le paiement reste bloqué d'ici là."
+                      : "⚠️ Il n'a pourtant jamais signalé son arrivée. Si personne n'est venu, dites-le : notre équipe examine la situation, et le paiement reste bloqué d'ici là."}
                   </div>
                 )}
                 <button onClick={handleComplete} disabled={completing} style={{ width:"100%", padding:"13px", borderRadius:10, border:"none", background:C.accentGold, color:"#fff", fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"inherit" }}>
@@ -7927,13 +8018,15 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
                     <>
                       <div style={{ fontWeight:700, color:C.text, fontSize:14, marginBottom:4 }}>La prestation a-t-elle eu lieu ?</div>
                       <div style={{ color:C.textSub, fontSize:13, lineHeight:1.5, marginBottom:12 }}>
-                        Votre prestataire n'a pas signalé son arrivée. Si personne n'est venu, vous êtes intégralement remboursé, frais de service compris. Sans réponse de votre part, la prestation sera considérée comme réalisée 24 h après l'heure de fin prévue.
+                        {arriveeSignaleeATemps(selected)
+                          ? "Votre prestataire a signalé son arrivée sur place, mais la prestation n'a pas démarré. Si elle n'a pas eu lieu, signalez-le : notre équipe examine la situation, et le paiement reste bloqué d'ici là."
+                          : "Votre prestataire n'a pas signalé son arrivée. Si personne n'est venu, vous êtes intégralement remboursé, frais de service compris."} Sans réponse de votre part, la prestation sera considérée comme réalisée 24 h après l'heure de fin prévue.
                       </div>
                       <button onClick={handleComplete} disabled={completing || absenceEnCours} style={{ width:"100%", padding:"12px", borderRadius:10, border:"none", background:C.accentGold, color:"#fff", fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"inherit" }}>
                         {completing ? "Validation…" : "Oui, elle a eu lieu"}
                       </button>
                       <button onClick={signalerAbsence} disabled={completing || absenceEnCours} style={{ width:"100%", marginTop:8, padding:"11px", borderRadius:10, border:"1px solid rgba(242,94,94,0.3)", background:"rgba(242,94,94,0.08)", color:"#F25E5E", fontWeight:600, fontSize:13, cursor:"pointer", fontFamily:"inherit" }}>
-                        {absenceEnCours ? "Envoi…" : "Non, personne n'est venu"}
+                        {absenceEnCours ? "Envoi…" : arriveeSignaleeATemps(selected) ? "Non, elle n'a pas eu lieu" : "Non, personne n'est venu"}
                       </button>
                     </>
                   );
@@ -8519,7 +8612,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
             <div style={{ display:"flex", alignItems:"center", gap:10 }}>
               <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ fontWeight:700, color:C.text, fontSize:14 }}>{m.titre || m.metier || "Prestation"}</div>
-                <div style={{ color:C.textSub, fontSize:12, marginTop:2 }}>{fmtDate(m.date)}{m.heure_debut ? ` · ${m.heure_debut}` : ""}{m.ville ? ` · ${m.ville}` : ""}</div>
+                <div style={{ color:C.textSub, fontSize:12, marginTop:2 }}>{libellePeriode(m, fmtDate)}{m.heure_debut ? ` · ${m.heure_debut}` : ""}{m.ville ? ` · ${m.ville}` : ""}</div>
               </div>
               <span style={{ background:"rgba(242,166,94,0.2)", border:"1px solid rgba(242,166,94,0.45)", borderRadius:20, padding:"3px 9px", color:"#F2A65E", fontSize:10, fontWeight:800, flexShrink:0 }}>Litige en cours</span>
             </div>
@@ -8549,7 +8642,7 @@ export function MissionHistoryScreen({ onNavigate, openMissionId }) {
 
           // Ligne info condensée : "3 juil. · 08:00–09:00 · Paris"
           const infoParts = [
-            m.date ? fmtDate(m.date) : null,
+            (m.date || m.date_debut) ? libellePeriode(m, fmtDate) : null,
             heureDebut && heureFin ? `${heureDebut}–${heureFin}` : heureDebut || (m.hours ? `${m.hours}h` : null),
             m.ville || null,
           ].filter(Boolean);
@@ -10159,7 +10252,7 @@ export function MissionBroadcastScreen({ prestation, onChoose, onCancel: quitter
         {accepted.length > 0 && (
           <>
             <div style={{ fontWeight:800, color:C.text, fontSize:14, marginBottom:12 }}>
-              ✅ {accepted.length} candidature{accepted.length>1?"s":""} reçue{accepted.length>1?"s":""}
+              ✅ {accepted.length} proposition{accepted.length>1?"s":""} reçue{accepted.length>1?"s":""}
               {waiting===0 && <span style={{ fontWeight:500, color:C.textSub, fontSize:12 }}> — choisissez maintenant</span>}
             </div>
             {accepted.map(({provider:p})=>(

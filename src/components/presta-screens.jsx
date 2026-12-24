@@ -8,7 +8,10 @@ import { SECTORS, METIERS, METIERS_TARIFS, DOCS_REQUIS, docsRequisPour, JOURS, P
 import { MAX_REFERENCES, referenceVivante, statutAffiche } from "../../api/_references_regles.js";
 import { titresNonCouverts, metiersDeclares, casierExige, casierValide } from "../../api/_qualifications.js";
 import { Btn, Badge, Input, StepHeader, Select, IbanInput, LaunchBadge, fetchOffreLancement, AddressAutocomplete, formatPhone, showToast, showConfirm, BlocPropositionResolution, ouvrirFacture, BoutonFacturesDuMois, checkIban } from "./ui.jsx";
-import { fenetrePointage, fenetrePartagePosition, finPrestationMs } from "../../api/_temps.js";
+import { fenetrePointage, fenetrePartagePosition, finPrestationMs, dateDuJourFr } from "../../api/_temps.js";
+import { joursCouverts } from "../../api/_creneaux.js";
+import { libellePeriode } from "../lib/periode.js";
+import { joursAbsents } from "../../api/_absences.js";
 import { prixHeuresSupp, joursFactures, tarifSuppFixe } from "../../api/_heures_supp.js";
 import { nombreDeJours } from "../../api/_montant.js";
 import { manquesCv, metiersSansExperience, nettoyerCv, CV_LIMITES } from "../../api/_cv.js";
@@ -223,6 +226,71 @@ function ContractModal({ title, contractText, onSign, onClose }) {
 // Le sortant choisit dans une liste fermée, il ne saisit pas d'identifiant : le
 // serveur ne propose que des professionnels du bon métier, libres sur le créneau
 // et dont le tarif tient dans la commande.
+// Déclarer l'absence d'une journée d'une série (23/12/2026) : la journée est rendue
+// au client, et ni versée ni comptée au quota. Règles : api/_absences.js.
+function AbsenceModal({ mission, onClose, onDeclaree }) {
+  const absents = joursAbsents(mission).map(e => e.jour);
+  const tous = joursCouverts(mission);
+  const aujourdHui = dateDuJourFr();
+  const possibles = tous.filter((j, i) => i > 0 && j >= aujourdHui && !absents.includes(j));
+  const [choisi, setChoisi] = useState(possibles[0] || "");
+  const [envoi, setEnvoi] = useState(false);
+  const jourFr = (j) => new Date(`${j}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday:"long", day:"numeric", month:"long", timeZone:"Europe/Paris" });
+  const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const declarer = async () => {
+    if (!choisi || envoi) return;
+    if (!await showConfirm(`Signaler que vous n'assurerez pas la journée du ${jourFr(choisi)} ? Cette journée sera remboursée au client et ne vous sera pas versée.`)) return;
+    setEnvoi(true);
+    try {
+      const { data: sd } = await supabase.auth.getSession();
+      const r = await fetch("/api/missions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${sd?.session?.access_token || ""}` },
+        body: JSON.stringify({ action: "declarer_absence", mission_id: mission.id, jour: choisi }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { showToast(j.error || "La journée n'a pas pu être signalée.", "error"); setEnvoi(false); return; }
+      onDeclaree(choisi);
+    } catch (e) {
+      console.error("[absence] déclaration impossible :", e?.message);
+      showToast("Envoi impossible — vérifiez votre connexion.", "error");
+      setEnvoi(false);
+    }
+  };
+  return (
+    <div style={{ position:"fixed", overflowY:"auto", inset:0, background:"rgba(0,0,0,0.85)", zIndex:9999, display:"flex", alignItems:"safe center", justifyContent:"safe center" }}>
+      <div style={{ background:"#0D1B3E", borderRadius:20, padding:24, margin:20, maxWidth:480, width:"100%" }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
+          <h3 style={{ color:C.violet, fontSize:16, fontWeight:800, margin:0, fontFamily:font.display }}>Signaler une journée non assurée</h3>
+          <button onClick={onClose} style={{ background:"transparent", border:"none", color:C.textSub, cursor:"pointer", fontSize:20, lineHeight:1, padding:"0 4px" }}>×</button>
+        </div>
+        <div style={{ color:C.textSub, fontSize:12, lineHeight:1.6, marginBottom:14 }}>
+          Vous ne pourrez pas assurer une journée de cette prestation ? Signalez-la dès que possible :
+          le client est prévenu et cette journée lui est remboursée. Elle ne vous est pas versée et ne compte pas
+          dans votre quota. Les autres journées sont maintenues.
+        </div>
+        {possibles.length === 0 ? (
+          <div style={{ color:C.textSub, fontSize:13, textAlign:"center", padding:"12px 0" }}>Aucune journée à venir ne peut être déclarée.</div>
+        ) : (
+          <div style={{ display:"flex", flexDirection:"column", gap:6, marginBottom:16, maxHeight:"45vh", overflowY:"auto" }}>
+            {possibles.map(j => (
+              <button key={j} onClick={() => setChoisi(j)}
+                style={{ textAlign:"left", padding:"11px 12px", borderRadius:10, cursor:"pointer", fontFamily:"inherit", fontSize:13,
+                         border:`1px solid ${choisi===j ? C.violet : "rgba(255,255,255,0.12)"}`, background: choisi===j ? "rgba(124,111,224,0.15)" : "transparent", color:C.text }}>
+                {majuscule(jourFr(j))}{j === aujourdHui ? " (aujourd'hui)" : ""}
+              </button>
+            ))}
+          </div>
+        )}
+        <button onClick={declarer} disabled={!choisi || envoi}
+          style={{ width:"100%", padding:"12px", borderRadius:10, border:"none", background: choisi && !envoi ? C.violet : "rgba(255,255,255,0.1)", color:"#fff", fontWeight:800, fontSize:13, cursor: choisi && !envoi ? "pointer" : "default", fontFamily:"inherit" }}>
+          {envoi ? "Envoi…" : "Confirmer"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function RemplacementModal({ missionId, onClose, onEnvoye }) {
   const [candidats, setCandidats] = useState(null);   // null = chargement
   const [erreur, setErreur]       = useState(null);
@@ -2591,6 +2659,7 @@ export function PMissionsTab({ onNavigate, onResume }) {
   // Remplacement (CGPS art. 9) : id de la prestation dont on ouvre la modale,
   // et demandes déjà en attente pour ne pas en proposer deux.
   const [remplacementPour, setRemplacementPour] = useState(null);
+  const [absencePour, setAbsencePour] = useState(null);
   const [remplacementsEnCours, setRemplacementsEnCours] = useState({});
 
   const chargerRemplacements = async () => {
@@ -2996,7 +3065,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                   <div style={{ width:44, height:44, borderRadius:12, background:`${sector?.color||C.violet}22`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, flexShrink:0 }}>{sector?.icon||"📋"}</div>
                   <div style={{ flex:1 }}>
                     <div style={{ fontWeight:700, color:C.text, fontSize:14 }}>{m.titre || m.metier || sector?.label || "Prestation"}</div>
-                    <div style={{ color:C.textSub, fontSize:12 }}>📅 {m.date}{m.heure_debut ? ` · ${m.heure_debut}${computeEndTime(m.heure_debut,m.hours) ? ` – ${computeEndTime(m.heure_debut,m.hours)}` : ""}` : ` · ${m.hours}h`}</div>
+                    <div style={{ color:C.textSub, fontSize:12 }}>📅 {libellePeriode(m)}{m.heure_debut ? ` · ${m.heure_debut}${computeEndTime(m.heure_debut,m.hours) ? ` – ${computeEndTime(m.heure_debut,m.hours)}` : ""}` : ` · ${m.hours}h`}</div>
                     {m.heure_debut && <div style={{ color:C.textSub, fontSize:12 }}>⏱ {m.hours}h de travail</div>}
                     {m.tarif_horaire > 0 && <div style={{ color:C.success, fontSize:12, fontWeight:700 }}>💶 {Number(m.tarif_horaire).toFixed(2).replace(".",",")} € HT/h</div>}
                   </div>
@@ -3130,7 +3199,14 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
               : 0;
 
             const isStarted = debutReel > 0 && debutReel < renderNow;
-            const isPast    = finReelle > 0 && finReelle < renderNow;
+            // Série de plusieurs jours : elle finit le DERNIER jour (`finPrestationMs`,
+            // la règle du serveur). La carte comptait la fin depuis le démarrage, donc
+            // celle du premier jour : dès son soir, elle annonçait « Prestation
+            // terminée — pensez à valider ! », et le bouton « Valider » échouait —
+            // le serveur refuse, à raison, une série pas finie (capture du 23/12/2026).
+            const serie = joursCouverts(m).length > 1;
+            const finSerie = serie ? finPrestationMs({ ...m, started_at: null, actual_hours: null }) : null;
+            const isPast    = serie ? (!!finSerie && finSerie < renderNow) : (finReelle > 0 && finReelle < renderNow);
             // Retard : l'heure de début est passée et rien n'a été pointé. Compté
             // dès le début prévu, et non à la fin : sur une prestation d'une heure,
             // attendre la fin prévue pour alerter revient à alerter trop tard.
@@ -3184,7 +3260,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                       {m.extra_hours_portee === "commande" ? (
                         <>Le client souhaite ajouter <strong style={{ color:C.text }}>{m.extra_hours_requested}h</strong> à chacune des <strong style={{ color:C.text }}>{joursFactures(m, nombreDeJours(m))} journée(s)</strong> qui n'ont pas encore commencé.</>
                       ) : (
-                        <>Le client souhaite prolonger {m.extra_hours_portee === "jour" ? "la journée en cours" : "la prestation"} de <strong style={{ color:C.text }}>{m.extra_hours_requested}h supplémentaire{m.extra_hours_requested > 1 ? "s" : ""}</strong>.</>
+                        <>Le client souhaite prolonger {m.extra_hours_portee === "jour" ? "la journée en cours" : "la prestation"} de <strong style={{ color:C.text }}>{m.extra_hours_requested} h</strong>.</>
                       )}
                     </div>
 
@@ -3286,7 +3362,7 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                   <div style={{ flex:1 }}>
                     <div style={{ fontWeight:700, color:C.text, fontSize:14 }}>{m.titre || m.metier || sector?.label || "Prestation"}</div>
                     {(() => { const {displayStart,displayEnd} = computeMissionTimes(m); return (
-                      <div style={{ color:C.textSub, fontSize:12 }}>📅 {m.date}{displayStart ? ` · ${displayStart}${displayEnd ? ` – ${displayEnd}` : ""}` : ` · ${m.hours}h`}</div>
+                      <div style={{ color:C.textSub, fontSize:12 }}>📅 {libellePeriode(m)}{displayStart ? ` · ${displayStart}${displayEnd ? ` – ${displayEnd}` : ""}` : ` · ${m.hours}h`}</div>
                     ); })()}
                     {m.heure_debut && <div style={{ color:C.textSub, fontSize:12 }}>⏱ {m.hours}h de travail</div>}
                     {m.ville && <div style={{ color:C.textSub, fontSize:12 }}>📍 {m.ville}{m.adresse ? `, ${m.adresse}` : ""}</div>}
@@ -3296,7 +3372,19 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                   <span style={{ background:`${badgeColor}20`, border:`1px solid ${badgeColor}44`, borderRadius:20, padding:"3px 9px", color:badgeColor, fontSize:10, fontWeight:700, flexShrink:0 }}>{badgeLabel}</span>
                 </div>
                 {/* Timer / Checkin / Start */}
-                {startedAtMap[m.id] ? (
+                {startedAtMap[m.id] && serie ? (
+                    // Une série n'a pas de minuteur unique : celui du premier jour
+                    // affichait « Temps écoulé — durée totale » dès le lendemain.
+                    (() => {
+                      const jours = joursCouverts(m);
+                      const rang = jours.indexOf(dateDuJourFr()) + 1;
+                      return (
+                        <div style={{ background:`${C.success}10`, border:`1px solid ${C.success}30`, borderRadius:10, padding:"10px 12px", marginBottom:10, color:isPast ? C.accentGold : C.success, fontWeight:700, fontSize:12 }}>
+                          {isPast ? "✓ Série terminée" : rang > 0 ? `🚀 Série en cours — jour ${rang} sur ${jours.length}` : `🚀 Série en cours — ${jours.length} jours`}
+                        </div>
+                      );
+                    })()
+                  ) : startedAtMap[m.id] ? (
                     <ElapsedTimer
                       key={`${m.id}-${m.hours ?? 1}`}
                       startedAt={startedAtMap[m.id]}
@@ -3542,6 +3630,22 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                       </button>
                     )
                   )}
+                  {/* Série commencée : une journée à venir peut être déclarée absente
+                      (23/12/2026). Avant le début, le remplacement et l'annulation
+                      ci-dessus s'en chargent. */}
+                  {startedAtMap[m.id] && joursCouverts(m).length > 1 && !m.validation_prestataire && (
+                    <>
+                      {joursAbsents(m).length > 0 && (
+                        <div style={{ marginTop:8, color:C.textSub, fontSize:11, lineHeight:1.5 }}>
+                          📅 Journées non assurées : {joursAbsents(m).map(e => new Date(`${e.jour}T12:00:00Z`).toLocaleDateString("fr-FR", { day:"numeric", month:"short", timeZone:"Europe/Paris" })).join(", ")}
+                        </div>
+                      )}
+                      <button onClick={()=>setAbsencePour(m)}
+                        style={{ width:"100%", marginTop:8, padding:"10px", borderRadius:10, border:"1px solid rgba(240,180,41,0.4)", background:"rgba(240,180,41,0.08)", color:C.accentGold, fontWeight:700, fontSize:12, cursor:"pointer", fontFamily:"inherit" }}>
+                        📅 Signaler une journée non assurée
+                      </button>
+                    </>
+                  )}
                   {/* Le bouton d'annulation disparaît dès que la prestation est
                       faite : le prestataire l'a confirmée, ou l'heure de fin est
                       passée. Il restait affiché sous « Validé — en attente
@@ -3550,7 +3654,17 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
                       prestataire de son dû. Le serveur refuse aussi ces deux
                       cas : masquer un bouton ne protège de rien si l'action
                       reste possible. */}
-                  {!m.validation_prestataire && !(finPrestationMs(m) && Date.now() > finPrestationMs(m)) && (
+                  {/* Une prestation commencée — pointée, ou série dont le premier
+                      jour est passé — ne s'annule plus d'ici : le serveur le refuse
+                      (`presta_cancel`, code serie_commencee). Le bouton restait
+                      affiché et échouait à chaque fois (revue du 23/12/2026). On
+                      montre directement la marche à suivre à la place. */}
+                  {!m.validation_prestataire && !(finPrestationMs(m) && Date.now() > finPrestationMs(m)) && (startedAtMap[m.id] || (nombreDeJours(m) > 1 && dateDuJourFr() > String(m.date_debut || m.date || "").slice(0, 10))) && (
+                    <div style={{ marginTop:8, color:C.textMuted, fontSize:11, lineHeight:1.5, textAlign:"center" }}>
+                      Pour arrêter {nombreDeJours(m) > 1 ? "cette série" : "cette prestation"} en cours, écrivez à direction@alane.fr — ce que vous avez déjà fait vous reste dû.
+                    </div>
+                  )}
+                  {!m.validation_prestataire && !(finPrestationMs(m) && Date.now() > finPrestationMs(m)) && !(startedAtMap[m.id] || (nombreDeJours(m) > 1 && dateDuJourFr() > String(m.date_debut || m.date || "").slice(0, 10))) && (
                   <button onClick={async()=>{
                     if(!await showConfirm("Annuler cette prestation ?")) return;
                     const { data:{ session } } = await supabase.auth.getSession();
@@ -3593,6 +3707,14 @@ Signé électroniquement le ${new Date().toLocaleDateString("fr-FR")}`}
         </div>
       )}
 
+      {absencePour && (
+        <AbsenceModal
+          mission={absencePour}
+          onClose={()=>setAbsencePour(null)}
+          onDeclaree={(jour)=>{ setAbsencePour(null); showToast("Absence déclarée : le client est prévenu et remboursé de cette journée.", "success");
+            setAssignedMissions(prev => Array.isArray(prev) ? prev.map(x => x.id === absencePour.id ? { ...x, jours_absents: [...(Array.isArray(x.jours_absents) ? x.jours_absents : []), { jour, par:"prestataire" }] } : x) : prev); }}
+        />
+      )}
       {remplacementPour && (
         <RemplacementModal
           missionId={remplacementPour}
@@ -4446,6 +4568,8 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
       // étant limité au quota gratuit.
       setPlanActuel(planJson?.plan || prof?.plan_abonnement || "free");
       if (planJson?.limite_mensuelle != null) setLimiteMensuelle(Number(planJson.limite_mensuelle));
+      // Les jours comptés par le serveur, avec la règle de l'acceptation (23/12/2026).
+      const joursServeur = planJson?.jours_utilises != null ? Number(planJson.jours_utilises) : null;
       setPlanLoaded(true);
       const getAmt = montantPrestataire;
       // L'échec était ignoré : chiffres à 0, historique, litiges et revenus vides,
@@ -4526,8 +4650,11 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
       } catch (e) {
         console.error("[avis] relecture impossible :", e.message);
       }
-      const assignedNow = allM.filter(m=>m.status==="assigned").length;
-      setMissionsUsedMonth(doneMois.length + assignedNow);
+      // En jours, comme le quota (CGPS 6B.2) : le serveur fait foi ; à défaut,
+      // le même calcul ici. Il comptait des prestations — « 1/2 » pour une
+      // série de dix jours (23/12/2026).
+      const assignedNow = allM.filter(m=>m.status==="assigned").reduce((t,m)=>t+nombreDeJours(m),0);
+      setMissionsUsedMonth(joursServeur != null ? joursServeur : doneMois.reduce((t,m)=>t+nombreDeJours(m),0) + assignedNow);
       const { data: docsArr } = await supabase.from("documents").select("type,verified").eq("prestataire_id", u.id);
       const uploaded = (Array.isArray(docsArr)?docsArr:[]).map(d=>d.type);
       // « Envoyé » et « validé par le backoffice » sont deux états distincts :
@@ -4593,6 +4720,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
       }
       setPlanActuel(planJson?.plan || profRes.data?.plan_abonnement || "free");
       if (planJson?.limite_mensuelle != null) setLimiteMensuelle(Number(planJson.limite_mensuelle));
+      if (planJson?.jours_utilises != null) setMissionsUsedMonth(Number(planJson.jours_utilises));
     };
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);
@@ -4647,7 +4775,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
             <div style={{ width:`${pct}%`, height:"100%", borderRadius:99, background:remaining===0?"#F25E5E":C.violet, transition:"width .3s" }} />
           </div>
           {remaining===0 && <div style={{ marginTop:6, fontSize:11, color:"#F25E5E" }}>Limite atteinte — passez en {planActuel==="free"?"Premium":"Elite"} pour continuer</div>}
-          {remaining>0 && remaining<=2 && <div style={{ marginTop:6, fontSize:11, color:C.accentGold }}>Plus que {remaining} prestation{remaining>1?"s":""} disponible{remaining>1?"s":""}</div>}
+          {remaining>0 && remaining<=2 && <div style={{ marginTop:6, fontSize:11, color:C.accentGold }}>Plus que {remaining} jour{remaining>1?"s":""} de prestation disponible{remaining>1?"s":""} ce mois</div>}
         </div>
       );
     })()}
@@ -4894,7 +5022,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
                   <div style={{ width:40, height:40, borderRadius:11, background:`${secteurLitige?.color||C.violet}22`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, flexShrink:0 }}>{secteurLitige?.icon||"📋"}</div>
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ fontWeight:700, color:C.text, fontSize:13 }}>{m.titre||m.metier||secteurLitige?.label||"Prestation"}</div>
-                    <div style={{ color:C.textSub, fontSize:11 }}>📅 {m.date}{m.heure_debut?` · ${m.heure_debut}`:""}{m.hours ? ` · ${m.hours}h` : ""}</div>
+                    <div style={{ color:C.textSub, fontSize:11 }}>📅 {libellePeriode(m)}{m.heure_debut?` · ${m.heure_debut}`:""}{m.hours ? ` · ${m.hours}h` : ""}</div>
                   </div>
                   <span style={{ background:"rgba(242,166,94,0.2)", border:"1px solid rgba(242,166,94,0.45)", borderRadius:20, padding:"3px 9px", color:"#F2A65E", fontSize:10, fontWeight:800, flexShrink:0 }}>Litige en cours</span>
                 </div>
@@ -5016,7 +5144,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
                     <div style={{ width:40, height:40, borderRadius:11, background:`${sector?.color||C.violet}22`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, flexShrink:0 }}>{sector?.icon||"📋"}</div>
                     <div style={{ flex:1 }}>
                       <div style={{ fontWeight:700, color:C.text, fontSize:13 }}>{m.titre||m.metier||sector?.label||"Prestation"}</div>
-                      <div style={{ color:C.textSub, fontSize:11 }}>📅 {m.date}{m.heure_debut?` · ${m.heure_debut}`:""}
+                      <div style={{ color:C.textSub, fontSize:11 }}>📅 {libellePeriode(m)}{m.heure_debut?` · ${m.heure_debut}`:""}
                         {m.hours ? ` · ${m.hours}h` : ""}
                       </div>
                     </div>
@@ -5193,6 +5321,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
                   archivées, utilisables pour votre comptabilité et vos déclarations. La loi exige pour cela votre
                   accord préalable et écrit (article 289 du Code général des impôts).
                   <br /><br />
+                  Le mandat couvre aussi les avoirs : si une prestation facturée est remboursée, un avoir corrige la facture.
                   Vous restez l'émetteur de vos factures et pouvez contester chacune d'elles depuis votre historique.
                   Tant que vous n'avez pas accepté, vous recevez une simple attestation de prestation, sans numéro —
                   et c'est à vous d'établir vos factures.
@@ -5304,7 +5433,7 @@ export function PrestaDashboard({ onNavigate, activeScreen, docsRefreshKey=0, no
                       <div style={{ width:40, height:40, borderRadius:11, background:`${sector?.color||C.violet}22`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, flexShrink:0 }}>{sector?.icon||"📋"}</div>
                       <div style={{ flex:1 }}>
                         <div style={{ fontWeight:700, color:C.text, fontSize:13 }}>{m.titre||m.metier||sector?.label||"Prestation"}</div>
-                        <div style={{ color:C.textSub, fontSize:11 }}>📅 {m.date}{m.hours?` · ${m.hours}h`:""}</div>
+                        <div style={{ color:C.textSub, fontSize:11 }}>📅 {libellePeriode(m)}{m.hours?` · ${m.hours}h`:""}</div>
                       </div>
                       <div style={{ textAlign:"right", flexShrink:0 }}>
                         <div style={{ color:C.success, fontWeight:800, fontSize:14 }}>{amt>0?amt.toFixed(2).replace(".",",")+" €":"—"}</div>
