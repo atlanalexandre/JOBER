@@ -4691,7 +4691,7 @@ propriétaire du projet, 23/12/2026) → `cancel_client` refuse (409
 `arrivee_signalee`) **avant tout remboursement**, et `dispute` accepte ce cas comme celui de la fin
 confirmée. Le litige gèle le versement ; l'équipe tranche (« verser » paie la durée prévue). Une
 arrivée signalée **après** le seuil reste une défaillance : l'annulation sans frais demeure. Les
-messages de la tâche planifiée ne disent plus « arrivée non signalée » à qui l'a signalée
+messages de la tâche planifiée ne disent plus « arrivée non signalée » à qui l'a signalée ; depuis le 24/12/2026, le message au prestataire suit lui aussi `arriveeSignaleeATemps()` (arrivée prouvée), et distingue l'arrivée non signalée de l'arrivée non confirmée sur place
 (« Prestation non démarrée ⚠️ » ; au client : « votre prestataire a signalé son arrivée sur
 place »), et l'écran du client propose « Non, elle n'a pas eu lieu », qui ouvre le signalement.
 

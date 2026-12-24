@@ -2809,7 +2809,12 @@ ${(() => {
               // client absent. Le prestataire lisait « vous n'avez pas signalé
               // votre arrivée », et le client « votre prestataire n'a pas
               // signalé son arrivée » — deux affirmations fausses (23/12/2026).
-              const arrive = Boolean(m.arrived_at);
+              // Arrivée PROUVÉE, comme `cancel_client` (api/_annulation.js) : une
+              // arrivée sans position sur place ni identité confirmée, ou trop
+              // tardive, ne protège pas le prestataire — il lisait « le paiement
+              // ne peut pas lui être rendu sans examen » et ne faisait rien,
+              // pendant que le client était remboursé (relecture du 24/12/2026).
+              const arrive = arriveeSignaleeATemps({ ...m, status: "assigned" });
               if (m.prestataire_id && arrive) {
                 await notifier({
                     user_id: m.prestataire_id,
@@ -2822,8 +2827,8 @@ ${(() => {
                 await notifier({
                     user_id: m.prestataire_id,
                     type: "mission",
-                    title: "Arrivée non signalée ⚠️",
-                    body: `L'horaire de votre prestation « ${mLabel2} » est dépassé et vous n'avez pas signalé votre arrivée. Si vous êtes intervenu, confirmez la fin depuis l'application : votre client est interrogé, et s'il indique que personne n'est venu sans que vous l'ayez confirmée, il est remboursé.`,
+                    title: m.arrived_at ? "Prestation non démarrée ⚠️" : "Arrivée non signalée ⚠️",
+                    body: `L'horaire de votre prestation « ${mLabel2} » est dépassé et ${m.arrived_at ? "votre arrivée n'a pas pu être confirmée sur place (position du téléphone ou identité)" : "vous n'avez pas signalé votre arrivée"}. Si vous êtes intervenu, confirmez la fin depuis l'application : votre client est interrogé, et s'il indique que personne n'est venu sans que vous l'ayez confirmée, il est remboursé.`,
                   }, SUPABASE_URL, headers).catch(e => console.error("[cron-reset-monthly/reminders] échec ignoré :", e?.message));
               }
               if (smsEnabled && m.prestataire_id && arrive) {
@@ -2832,7 +2837,7 @@ ${(() => {
               }
               if (smsEnabled && m.prestataire_id && !arrive) {
                 const tel = userMap[m.prestataire_id]?.meta?.telephone;
-                if (tel) await sendSms(BREVO_API_KEY, tel, smsTexte(`ALANE - Arrivee non signalee : votre prestation ${mLabel2} devait avoir commence. Si vous etes intervenu, confirmez la fin dans l'application, sinon votre client pourra etre rembourse. alane.fr`));
+                if (tel) await sendSms(BREVO_API_KEY, tel, smsTexte(`ALANE - ${m.arrived_at ? "Arrivee non confirmee sur place" : "Arrivee non signalee"} : votre prestation ${mLabel2} devait avoir commence. Si vous etes intervenu, confirmez la fin dans l'application, sinon votre client pourra etre rembourse. alane.fr`));
               }
               // ── Le client est interrogé, UNE fois (décision d'Alexandre, 30/09/2026)
               //
