@@ -1182,6 +1182,51 @@ ${cvIncomplet ? `
         }
       }
 
+      // ── Les réservations à venir du CLIENT suspendu (décision du 24/12/2026) ──
+      // Elles restaient prévues, sans que le prestataire le sache : il pouvait
+      // travailler pour un compte suspendu pour fraude. Même traitement que
+      // pour un prestataire suspendu : celles qui n'ont pas commencé sont
+      // annulées et remboursées en entier, le prestataire est prévenu — sans le
+      // motif, qui ne le regarde pas. Celles déjà commencées sont signalées.
+      const rc = await fetch(
+        `${SUPABASE_URL}/rest/v1/missions?client_id=eq.${profileId}`
+        + `&status=in.(open,pending_acceptance,assigned,needs_replacement)`
+        + `&select=id,client_id,prestataire_id,status,started_at,stripe_payment_intent,payout_status,stripe_transfer_id,metier,sector,date`,
+        { headers }
+      );
+      const reservations = await rc.json().catch(() => null);
+      if (!rc.ok || !Array.isArray(reservations)) {
+        console.error(`[suspend] réservations du client ${profileId} illisibles (${rc.status}) — rien n'a été annulé`);
+        echecs.push({ id: null, message: "Réservations du client illisibles : vérifiez-les à la main." });
+      } else {
+        for (const m of reservations) {
+          if (m.started_at) { enCoursDemarrees.push(m.id); continue; }
+          if (m.stripe_payment_intent && !/^pi_/.test(String(m.stripe_payment_intent))) {
+            echecs.push({ id: m.id, message: `Réservation ${m.id.slice(0, 8)} réglée par l'ancien portefeuille : à rembourser et annuler à la main.` });
+            continue;
+          }
+          if (/^pi_/.test(String(m.stripe_payment_intent || ""))) {
+            const rb = await rembourserDepuisLeBO(m, "bo-action/suspend-client");
+            if (!rb.ok) { echecs.push({ id: m.id, message: rb.message }); continue; }
+            await restituerCashback({ id: m.id, client_id: m.client_id }, SUPABASE_URL, headers, "suspension_client");
+          }
+          if (!await ecrireVerifie(`${SUPABASE_URL}/rest/v1/missions?id=eq.${m.id}&status=in.(open,pending_acceptance,assigned,needs_replacement)`,
+            { status: "cancelled", ...(versementAAnnuler(m) ? { payout_status: "annule" } : {}) }, headers, "bo-action/suspend-client")) {
+            echecs.push({ id: m.id, message: "Remboursée, mais non annulée : annulez-la à la main avant tout versement." });
+            continue;
+          }
+          annulees.push(m.id);
+          if (m.prestataire_id) {
+            await notifier({
+              user_id: m.prestataire_id, type: "mission", ref_id: m.id,
+              title: "Prestation annulée par ALANE",
+              body: `La prestation « ${m.metier || m.sector || ""} »${m.date ? ` du ${m.date}` : ""} est annulée par ALANE. `
+                  + "Vous n'avez rien à faire et ne vous déplacez pas ; ce créneau est de nouveau libre.",
+            }, SUPABASE_URL, headers).catch(e => console.error("[bo-action/suspend] prestataire non prévenu :", e?.message));
+          }
+        }
+      }
+
       await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method:"POST", headers:{...headers,"Prefer":"return=minimal"}, body: JSON.stringify({ action:"suspend", target_id:profileId, target_email:userEmail||null, reason:reason||null, details:{ annulees, echecs, en_cours_demarrees: enCoursDemarrees } }) }).catch(e => console.error("[bo-action/suspend] échec ignoré :", e?.message));
       return res.status(200).json({ success: true, annulees: annulees.length, echecs, enCoursDemarrees });
     }

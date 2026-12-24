@@ -729,6 +729,12 @@ entière, et c'est alors l'assurance qui n'est plus surveillée.
 leur terme. Annuler la prestation de demain parce qu'une attestation expire aujourd'hui
 punirait le client, qui n'y est pour rien.
 
+**Client suspendu** (décision du 24/12/2026, `e2e/115`) : même traitement pour ses
+réservations à venir non démarrées (`client_id`, statuts `open` à `needs_replacement`) —
+remboursées en entier, annulées, et le **prestataire** prévenu (« Prestation annulée par ALANE »,
+sans le motif). Elles restaient prévues jusque-là : un prestataire pouvait travailler pour un
+compte suspendu pour fraude.
+
 **La suspension conservatoire du back-office, elle, les annule** (`suspend`, décision
 d'Alexandre du 30/09/2026). Ce n'est pas la même mesure : `status = 'suspended'` **empêche
 toute connexion**, le prestataire ne peut donc plus honorer ce qu'il a accepté. Ses
@@ -6308,6 +6314,7 @@ mais ceux de la production ne sont que les modèles anglais d'origine de Supabas
 | `37` | Une pièce d'identité purgée (CGPS 14.4), puis redéposée : la nouvelle pièce doit à son tour être purgée |
 | `38` | Prestation jamais pointée |
 | `39` | Suspension d'un prestataire : ses prestations à venir |
+| `115` | Suspension d'un client : ses réservations à venir |
 | `40` | Contestation bancaire reçue AVANT la clôture |
 | `41` | Courriel de confirmation de réservation |
 | `42` | Retrouver un compte par son adresse |
