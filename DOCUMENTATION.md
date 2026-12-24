@@ -1239,8 +1239,11 @@ elle comptait des **prestations** (`assigned` ou `pending_acceptance`, y compris
 accepte), alors que le quota se compte en **jours** (CGPS 6B.2). Constaté en recette : à un jour
 restant sur deux, une prestation d'un jour était refusée ; à deux jours restants, une série de dix
 jours passait. Le quota se calcule désormais dans `quotaMensuelAtteint()` (`api/missions.js`) :
-`limite − missions_completed_month − jours des prestations déjà acceptées ≥ jours de la prestation
-à accepter`. Les trois chemins d'acceptation (prestataire, lien de l'e-mail, reprise d'une demande)
+**mois par mois** (relecture du 24/12/2026, `verdictQuotaParMois`) : pour chaque mois civil que
+touche la prestation à accepter, `limite − jours des prestations déjà acceptées tombant ce mois-là −
+(missions_completed_month si c'est le mois en cours) ≥ jours de la prestation dans ce mois`. Compter
+toutes les prestations acceptées dans le mois en cours faisait qu'une série de janvier, acceptée en
+décembre, bloquait décembre. Les trois chemins d'acceptation (prestataire, lien de l'e-mail, reprise d'une demande)
 et l'acceptation d'une proposition par le client l'utilisent ; `refresh_plan` renvoie
 `jours_utilises`, que le compteur de l'écran affiche (`src/tests/api/quota-en-jours.test.js`,
 `e2e/111`). La supprimer de la base reste à décider (règle 2.4).

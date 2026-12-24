@@ -643,30 +643,57 @@ async function fermerDiffusion(diffusionId, clientId, prestataireRetenu, motif, 
 // auraient fini par diverger, comme celles de l'action `accept`.
 // Renvoie null si le prestataire peut prendre une prestation, sinon { error, limit_reached }.
 // Les jours des prestations déjà ACCEPTÉES (hors `exclure`).
-async function joursEngages(prestataireId, SUPABASE_URL, headers, exclure = null) {
-  const er = await fetch(`${SUPABASE_URL}/rest/v1/missions?prestataire_id=eq.${prestataireId}&status=eq.assigned`
-    + (exclure ? `&id=neq.${exclure}` : "") + "&select=date_debut,date_fin&limit=1000", { headers });
-  const engagees = await er.json().catch(() => null);
-  if (!er.ok || !Array.isArray(engagees)) throw new Error(`prestations acceptées illisibles (${er.status})`);
-  return engagees.reduce((t, x) => t + nombreDeJours(x), 0);
+// Le quota s'apprécie PAR MOIS CIVIL (CGPS 6B.2) — relecture du 24/12/2026.
+// Compter toutes les prestations acceptées dans le mois en cours faisait
+// qu'une série de janvier, acceptée en décembre, bloquait décembre. Chaque
+// jour compte dans SON mois ; les jours déjà faits (`missions_completed_month`)
+// dans le mois en cours.
+//
+// Rend null si chaque mois touché par la prestation reste dans la limite,
+// sinon { mois, reste, besoin } pour le premier mois qui déborde.
+export function verdictQuotaParMois({ limite, faits, moisCourant, joursAAccepter, joursEngages }) {
+  const parMois = (jours) => jours.reduce((acc, j) => {
+    const m = String(j).slice(0, 7); acc[m] = (acc[m] || 0) + 1; return acc;
+  }, {});
+  const engages = parMois(joursEngages || []);
+  const besoins = parMois(joursAAccepter || []);
+  for (const mois of Object.keys(besoins).sort()) {
+    const deja = (engages[mois] || 0) + (mois === moisCourant ? (Number(faits) || 0) : 0);
+    const reste = limite - deja;
+    if (besoins[mois] > reste) return { mois, reste: Math.max(0, reste), besoin: besoins[mois] };
+  }
+  return null;
 }
 
-// Faits ce mois-ci + engagés : ce que l'écran du prestataire affiche.
+// Les jours des prestations déjà ACCEPTÉES (hors `exclure`), jour par jour.
+async function joursEngages(prestataireId, SUPABASE_URL, headers, exclure = null) {
+  const er = await fetch(`${SUPABASE_URL}/rest/v1/missions?prestataire_id=eq.${prestataireId}&status=eq.assigned`
+    + (exclure ? `&id=neq.${exclure}` : "") + "&select=date,date_debut,date_fin&limit=1000", { headers });
+  const engagees = await er.json().catch(() => null);
+  if (!er.ok || !Array.isArray(engagees)) throw new Error(`prestations acceptées illisibles (${er.status})`);
+  return engagees.flatMap(x => joursCouverts(x));
+}
+
+// Faits ce mois-ci + jours acceptés tombant ce mois-ci : ce que l'écran du
+// prestataire affiche sous « Jours de prestation ce mois ».
 async function joursDuQuotaUtilises(prestataireId, SUPABASE_URL, headers) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${prestataireId}&select=missions_completed_month`, { headers });
   const l = await r.json().catch(() => null);
   if (!r.ok || !Array.isArray(l)) throw new Error(`profil illisible (${r.status})`);
-  return (Number(l[0]?.missions_completed_month) || 0) + await joursEngages(prestataireId, SUPABASE_URL, headers);
+  const mois = dateDuJourFr().slice(0, 7);
+  const engages = (await joursEngages(prestataireId, SUPABASE_URL, headers)).filter(j => String(j).slice(0, 7) === mois).length;
+  return (Number(l[0]?.missions_completed_month) || 0) + engages;
 }
 
-// Les jours que compte la prestation à accepter. Sans identifiant (ou
-// illisible), une journée : la règle d'avant.
+// Les jours de la prestation à accepter. Sans identifiant, une journée
+// aujourd'hui : la règle d'avant.
 async function joursAAccepter(missionId, SUPABASE_URL, headers) {
-  if (!missionId) return 1;
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${missionId}&select=date_debut,date_fin`, { headers });
+  if (!missionId) return [dateDuJourFr()];
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${missionId}&select=date,date_debut,date_fin`, { headers });
   const l = await r.json().catch(() => null);
   if (!r.ok || !Array.isArray(l) || !l[0]) throw new Error(`prestation à accepter illisible (${r.status})`);
-  return nombreDeJours(l[0]);
+  const jours = joursCouverts(l[0]);
+  return jours.length ? jours : [dateDuJourFr()];
 }
 
 export async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers, missionId = null) {
@@ -699,16 +726,21 @@ export async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers, 
       // déjà ACCEPTÉES (une proposition en attente n'engage pas encore) ; à
       // accepter = jours de celle-ci. Lecture illisible : on refuse, comme
       // avant (« Erreur vérification »).
-      const besoin = await joursAAccepter(missionId, SUPABASE_URL, headers);
-      const engages = await joursEngages(prestataireId, SUPABASE_URL, headers, missionId);
-      const faits = Number(prProfile?.missions_completed_month) || 0;
-      const reste = limit - faits - engages;
-      if (reste < besoin) {
+      const verdict = verdictQuotaParMois({
+        limite: limit,
+        faits: Number(prProfile?.missions_completed_month) || 0,
+        moisCourant: dateDuJourFr().slice(0, 7),
+        joursAAccepter: await joursAAccepter(missionId, SUPABASE_URL, headers),
+        joursEngages: await joursEngages(prestataireId, SUPABASE_URL, headers, missionId),
+      });
+      if (verdict) {
         const pluriel = (n) => (n > 1 ? "s" : "");
+        const [an, mo] = verdict.mois.split("-").map(Number);
+        const nomMois = new Date(Date.UTC(an, mo - 1, 15)).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
         return {
-          error: reste <= 0
-            ? `Limite atteinte — vous avez atteint votre limite de ${limit} jour${pluriel(limit)} de prestation par mois pour votre plan ${plan}.`
-            : `Cette prestation compte ${besoin} jour${pluriel(besoin)} : il ne vous en reste que ${reste} sur votre limite de ${limit} par mois (plan ${plan}).`,
+          error: verdict.reste <= 0
+            ? `Limite atteinte — vous avez atteint votre limite de ${limit} jour${pluriel(limit)} de prestation en ${nomMois} pour votre plan ${plan}.`
+            : `Cette prestation compte ${verdict.besoin} jour${pluriel(verdict.besoin)} en ${nomMois} : il ne vous en reste que ${verdict.reste} sur votre limite de ${limit} par mois (plan ${plan}).`,
           limit_reached: true,
         };
       }
