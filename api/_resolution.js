@@ -153,6 +153,10 @@ async function remboursementsDuPaiement(intentId, stripeKey, etiquette) {
 
     let propre = null;
     let apres = null;
+    // Frais déjà retirés de `montant_total` par le remboursement qui les a
+    // rendus (journée non assurée : `alane_frais_rendus`). Les compter dans le
+    // « déjà rendu » les retranchait une seconde fois (relecture du 24/12/2026).
+    let fraisDejaDeduits = 0;
     for (let page = 0; page < 10; page++) {
       const rl = await fetch(`https://api.stripe.com/v1/refunds?payment_intent=${encodeURIComponent(intentId)}&limit=100`
         + (apres ? `&starting_after=${encodeURIComponent(apres)}` : ""), auth);
@@ -161,13 +165,15 @@ async function remboursementsDuPaiement(intentId, stripeKey, etiquette) {
         console.error(`[resolution] remboursements de ${intentId} illisibles chez Stripe (${rl.status}).`);
         return null;
       }
-      const trouve = liste.data.find(x => x?.metadata?.alane_operation === etiquette && !["failed", "canceled"].includes(x.status));
-      if (trouve) { propre = trouve; break; }
+      const valides = liste.data.filter(x => !["failed", "canceled"].includes(x?.status));
+      const trouve = valides.find(x => x?.metadata?.alane_operation === etiquette);
+      if (trouve && !propre) propre = trouve;
+      fraisDejaDeduits += valides.reduce((t, x) => t + Math.max(0, Number(x?.metadata?.alane_frais_rendus) || 0), 0);
       if (!liste.has_more || !liste.data.length) break;
       apres = liste.data[liste.data.length - 1].id;
     }
     const centimesPropres = propre ? Math.max(0, Number(propre.amount) || 0) : 0;
-    return { autres: Math.max(0, total - centimesPropres), propre };
+    return { autres: Math.max(0, total - centimesPropres - fraisDejaDeduits), propre };
   } catch (e) {
     console.error(`[resolution] paiement ${intentId} injoignable chez Stripe :`, e.message);
     return null;

@@ -4768,7 +4768,12 @@ export default async function handler(req, res) {
           montant_heures_ajoutees: Math.max(0, Math.round(((Number(mission.montant_heures_ajoutees) || 0) - ajouts.valeur) * 100) / 100),
         } : {}),
       };
-      const garde = `id=eq.${mission_id}&status=eq.assigned&jours_absents=not.cs.${encodeURIComponent(JSON.stringify([{ jour }]))}`;
+      // Garde optimiste : la ligne vaut encore ce qu'on a lu. Deux journées
+      // signalées au même instant (le prestataire pour demain, le client pour
+      // aujourd'hui) lisaient la même liste : la seconde écriture effaçait la
+      // première, déjà remboursée (relecture du 24/12/2026).
+      const garde = `id=eq.${mission_id}&status=eq.assigned&jours_absents=not.cs.${encodeURIComponent(JSON.stringify([{ jour }]))}`
+        + `&heures_perdues=eq.${avant.heures_perdues}&montant_total=eq.${avant.montant_total}`;
       const w = await fetch(`${SUPABASE_URL}/rest/v1/missions?${garde}`, {
         method: "PATCH", headers: { ...headers, "Prefer": "return=representation" }, body: JSON.stringify(apres),
       });
@@ -4786,7 +4791,9 @@ export default async function handler(req, res) {
         return res.status(409).json({ error: "Cette journée est déjà signalée comme non assurée, ou la prestation a changé entre-temps." });
       }
       const annulerEcriture = async (motif) => {
-        const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}`, {
+        // Seulement si la ligne vaut encore ce qu'on vient d'écrire : sinon on
+        // effacerait une autre écriture faite entre-temps.
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&heures_perdues=eq.${apres.heures_perdues}&montant_total=eq.${apres.montant_total}`, {
           method: "PATCH", headers: { ...headers, "Prefer": "return=minimal" }, body: JSON.stringify(avant),
         }).catch(e => ({ ok: false, status: e.message }));
         if (!r.ok) console.error(`[declarer_absence] ⚠️ ${mission_id} ${jour} : absence inscrite mais ${motif}, et l'inscription n'a pas pu être retirée (${r.status}) — À CORRIGER À LA MAIN.`);
@@ -4801,7 +4808,11 @@ export default async function handler(req, res) {
           const profData = await profR.json().catch(() => null);
           if (!profR.ok || !Array.isArray(profData) || !profData[0]) throw new Error(`solde illisible (${profR.status})`);
           const nouveau = Math.round(((Number(profData[0].prepaid_balance) || 0) + aRendre) * 100) / 100;
-          await ecrireVerifie(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${mission.client_id}`, { prepaid_balance: nouveau }, headers, "declarer_absence/recrédit portefeuille");
+          // `ecrireVerifie` rend false sans lever : un refus passait pour un
+          // recrédit (relecture du 24/12/2026).
+          if (!await ecrireVerifie(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${mission.client_id}`, { prepaid_balance: nouveau }, headers, "declarer_absence/recrédit portefeuille")) {
+            throw new Error("recrédit refusé par la base");
+          }
           rendu = aRendre;
         } catch (e) {
           console.error(`[declarer_absence] recrédit du portefeuille impossible pour ${mission_id} ${jour} :`, e.message);
@@ -4815,7 +4826,12 @@ export default async function handler(req, res) {
             const rf = await fetch("https://api.stripe.com/v1/refunds", {
               method: "POST",
               headers: { "Authorization": `Bearer ${cle}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `absence-${mission_id}-${jour}` },
-              body: new URLSearchParams({ payment_intent: mission.stripe_payment_intent, amount: String(centimes), reason: "requested_by_customer" }).toString(),
+              // `alane_frais_rendus` : la part de frais de ce remboursement, déjà
+              // retirée de `montant_total`. Le dénouement d'un litige ne doit
+              // pas la retrancher une seconde fois (api/_resolution.js).
+              body: new URLSearchParams({ payment_intent: mission.stripe_payment_intent, amount: String(centimes), reason: "requested_by_customer",
+                "metadata[alane_operation]": `absence-${mission_id}-${jour}`,
+                "metadata[alane_frais_rendus]": String(Math.min(centimes, Math.round(frais * 100))) }).toString(),
             });
             const rfData = await rf.json().catch(() => null);
             if (!rfData?.id) throw new Error(JSON.stringify(rfData?.error || rfData || rf.status).slice(0, 200));
@@ -4829,6 +4845,9 @@ export default async function handler(req, res) {
       }
 
       // 3. Les prestations supplémentaires prévues ce jour-là, réglées à part.
+      // Ce qui est parti pour la journée elle-même (prix et frais), avant les
+      // prestations supplémentaires, remboursées à part.
+      const renduBase = rendu;
       let ajoutsRendus = true;
       if (ajouts.valeur > 0) {
         const rA = await rembourserAjoutsNonFaits(ajouts.parPaiement, cle, `absence-${jour}`, "declarer_absence");
@@ -4846,7 +4865,24 @@ export default async function handler(req, res) {
       // 4. Chacun est prévenu.
       const jourFr = new Date(`${jour}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
       const label = mission.titre || mission.metier || "votre prestation";
-      const montantTexte = euros(rendu || aRendre);
+      // Ce qui est RÉELLEMENT parti. Le remboursement est plafonné à ce que la
+      // carte a payé (cashback, remboursements antérieurs) : on annonçait le
+      // montant dû même quand rien n'était rendu (relecture du 24/12/2026). Le
+      // manque part à l'équipe, qui le règle à la main.
+      const renduJournee = Math.min(aRendre, renduBase);
+      const manque = Math.round((aRendre - Math.min(aRendre, renduJournee)) * 100) / 100;
+      if (manque >= 0.01) {
+        console.error(`[declarer_absence] ⚠️ ${mission_id} ${jour} : ${euros(manque)} dus au client NON remboursés automatiquement (cashback ou remboursements antérieurs).`);
+        await fetch(`${SUPABASE_URL}/rest/v1/support_tickets`, {
+          method: "POST", headers: { ...headers, "Prefer": "return=minimal" },
+          body: JSON.stringify({ subject: `[Interne] Journée non assurée — ${euros(manque)} à rembourser — prestation ${String(mission_id).slice(0, 8)}`,
+            message: `Journée du ${jour} signalée par ${role}. Dû au client : ${euros(aRendre)} ; remboursé automatiquement : ${euros(Math.min(aRendre, renduJournee))}. `
+              + "Le reste n'a pas pu partir (part réglée en cashback, ou paiement déjà en partie rendu). Vérifier dans Stripe et rembourser ou recréditer le cashback.",
+            user_id: mission.client_id, status: "open" }),
+        }).then(t => { if (!t.ok) console.error(`[declarer_absence] ticket du manque NON créé (${t.status}).`); })
+          .catch(e => console.error("[declarer_absence] ticket du manque NON créé :", e.message));
+      }
+      const montantTexte = euros(Math.min(aRendre, renduJournee)) + (manque >= 0.01 ? ` (le reste, ${euros(manque)}, vous sera rendu par notre équipe)` : "");
       if (role === "prestataire") {
         await notifier({ user_id: mission.client_id, type: "mission", title: "📅 Journée annulée par le prestataire",
           body: `Votre prestataire ne pourra pas assurer la journée du ${jourFr} (« ${label} »). Elle vous est remboursée : ${montantTexte}. Les autres journées sont maintenues.` },
@@ -4856,7 +4892,7 @@ export default async function handler(req, res) {
           body: `Le client a signalé que la journée du ${jourFr} (« ${label} ») n'a pas été assurée : elle ne vous sera pas versée. Si vous êtes intervenu, écrivez à direction@alane.fr.` },
           SUPABASE_URL, headers).catch(e => console.error("[declarer_absence] avis au prestataire non envoyé :", e?.message));
       }
-      return res.status(200).json({ ok: true, jour, rembourse: rendu || aRendre, prix, frais, ajouts: ajouts.valeur, ajouts_rendus: ajoutsRendus });
+      return res.status(200).json({ ok: true, jour, rembourse: rendu, reste_a_rembourser: manque >= 0.01 ? manque : 0, prix, frais, ajouts: ajouts.valeur, ajouts_rendus: ajoutsRendus });
     }
 
     if (action === "cancel_in_progress") {
