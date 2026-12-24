@@ -1,5 +1,6 @@
 import { utilisateurParEmail, lireComptesAuth } from "./_auth.js";
 import { notifier, sendPushToUser } from "./_push.js";
+import { joursCouverts, conflitDeCreneau, filtrePeriode } from "./_creneaux.js";
 import crypto from "crypto";
 import { esc, emailHtml, sendEmail, euros } from "./_email.js";
 import { couplesADependance, SEUILS_PAR_DEFAUT, analyserContinuite } from "./_dependance.js";
@@ -3386,7 +3387,7 @@ ${cvIncomplet ? `
       // on compare à la base pour n'écrire que ce qui change vraiment. Une
       // heure supplémentaire payée entre-temps était sinon effacée par un
       // simple changement de ville (relecture du 12/10/2026, api/_modification.js).
-      const lr = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=date,date_debut,date_fin,hours,tarif_horaire,ville,metier,heures_ajoutees_detail,extra_hours_status,extra_hours_appliquees`, { headers });
+      const lr = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=date,date_debut,date_fin,hours,tarif_horaire,ville,metier,heures_ajoutees_detail,extra_hours_status,extra_hours_appliquees,status,stripe_payment_intent,prestataire_id,client_id,heure_debut,titre,started_at`, { headers });
       if (!lr.ok) {
         console.error("[bo update_mission] prestation illisible :", lr.status, await lr.text().catch(e => e.message));
         return res.status(502).json({ error: "Prestation illisible" });
@@ -3416,6 +3417,39 @@ ${cvIncomplet ? `
       if (touchePrixOuJours(updates) && porteHeuresAjoutees(actuelle)) {
         return res.status(409).json({ error: "Cette prestation a des heures ajoutées (ou une demande en cours) : sa date, ses heures et son tarif ne peuvent pas être modifiés ici. Annulez-la et créez-en une nouvelle." });
       }
+      // Prestation déjà PAYÉE : ses heures et son tarif fixent ce que le client a
+      // réglé et ce que le prestataire touchera. Les changer ici désaccordait les
+      // deux — 4 h payées, 6 h versées, ou l'inverse sans remboursement (revue du
+      // 24/12/2026). Une différence se règle par un remboursement ou une
+      // prestation supplémentaire, pas par une réécriture.
+      const payee = Boolean(actuelle.stripe_payment_intent) && !["cancelled", "refused", "closed"].includes(actuelle.status);
+      if (payee && ("hours" in updates || "tarif_horaire" in updates)) {
+        return res.status(409).json({ error: "Cette prestation est déjà payée : ses heures et son tarif ne se modifient pas ici, le prix réglé par le client ne suivrait pas. Remboursez la différence, ou annulez et recréez la prestation." });
+      }
+      if ("date" in updates && actuelle.started_at) {
+        return res.status(409).json({ error: "La prestation a commencé : sa date ne se modifie plus." });
+      }
+      // Nouvelle date : le prestataire est-il libre ? Même règle que les
+      // réservations (api/_creneaux.js).
+      if ("date" in updates && actuelle.prestataire_id && ["assigned", "pending_acceptance"].includes(actuelle.status)) {
+        const nouvelle = { ...actuelle, ...updates };
+        const jours = joursCouverts(nouvelle);
+        if (jours.length) {
+          const avantJ = new Date(`${jours[0]}T12:00:00Z`); avantJ.setUTCDate(avantJ.getUTCDate() - 1);
+          const apresJ = new Date(`${jours[jours.length - 1]}T12:00:00Z`); apresJ.setUTCDate(apresJ.getUTCDate() + 1);
+          const cr = await fetch(`${SUPABASE_URL}/rest/v1/missions?prestataire_id=eq.${actuelle.prestataire_id}&status=in.(assigned,pending_acceptance)&id=neq.${mission_id}`
+            + `&${filtrePeriode(avantJ.toISOString().slice(0, 10), apresJ.toISOString().slice(0, 10))}`
+            + "&select=id,date,date_debut,date_fin,heure_debut,hours,metier,heures_ajoutees_detail,heures_ajoutees_dernier_jour", { headers });
+          const autres = await cr.json().catch(() => null);
+          if (!cr.ok || !Array.isArray(autres)) {
+            console.error(`[bo update_mission] créneau du prestataire illisible (${cr.status}) — modification refusée.`);
+            return res.status(502).json({ error: "Le planning du prestataire n'a pas pu être vérifié : réessayez." });
+          }
+          if (conflitDeCreneau(nouvelle, autres)) {
+            return res.status(409).json({ error: "Le prestataire a déjà une prestation sur ce créneau : choisissez une autre date." });
+          }
+        }
+      }
       // L'écriture n'a lieu que si la base vaut encore ce qui a été lu.
       const r = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}${gardeEcriture(actuelle, updates)}&select=id`, { method:"PATCH", headers:{...headers,"Prefer":"return=representation"}, body: JSON.stringify(updates) });
       if (!r.ok) {
@@ -3431,6 +3465,19 @@ ${cvIncomplet ? `
         return res.status(409).json({ error: "La prestation a changé pendant la modification (heures ajoutées, autre modification ou suppression) : rechargez la liste et recommencez." });
       }
       await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method:"POST", headers:{...headers,"Prefer":"return=minimal"}, body: JSON.stringify({ action:"update_mission", target_id:mission_id, details:updates }) }).catch(e => console.error("[bo-action/update_mission] échec ignoré :", e?.message));
+      // Date ou ville changées : le client et le prestataire le savent. Rien ne
+      // les prévenait — le prestataire pouvait se présenter à l'ancienne date
+      // (revue du 24/12/2026).
+      if (("date" in updates || "ville" in updates) && !["cancelled", "refused", "closed", "completed"].includes(actuelle.status)) {
+        const jour = String(updates.date || actuelle.date || "").slice(0, 10);
+        const jourFr = jour ? new Date(`${jour}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }) : "";
+        const quoi = `« ${actuelle.titre || actuelle.metier || "votre prestation"} » a été modifiée par l'équipe ALANE : elle aura lieu le ${jourFr}`
+          + `${actuelle.heure_debut ? ` à ${String(actuelle.heure_debut).slice(0, 5)}` : ""}${(updates.ville || actuelle.ville) ? `, à ${updates.ville || actuelle.ville}` : ""}.`;
+        for (const uid of [actuelle.client_id, actuelle.prestataire_id].filter(Boolean)) {
+          await notifier({ user_id: uid, type: "mission", ref_id: mission_id, title: "📅 Prestation modifiée", body: `${quoi} En cas de difficulté, écrivez à direction@alane.fr.` },
+            SUPABASE_URL, headers).catch(e => console.error(`[bo update_mission] ${uid} non prévenu :`, e?.message));
+        }
+      }
       // Les champs réellement écrits, période décalée comprise : l'écran les
       // reprend tels quels (il affichait l'ancienne période jusqu'au rechargement).
       return res.status(200).json({ success: true, misAJour: updates });
