@@ -42,8 +42,13 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
+  // Le mois de la prestation (octobre) : les jours d'un mois écoulé ne comptent
+  // plus au mois en cours (compterAuQuota, relecture du 25/12/2026).
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-15T12:00:00Z"));
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals(); vi.restoreAllMocks();
   if (cleAvant === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = cleAvant;
 });
@@ -96,7 +101,7 @@ describe("validation forcée et arrêt complet", () => {
   it("la validation forcée compte par la fonction commune, chaque journée", () => {
     const bloc = bo.slice(bo.indexOf('if (action === "force_complete_mission")'), bo.indexOf('if (action === "manual_refund")'));
     // Chaque journée, moins les journées déclarées absentes (23/12/2026).
-    expect(bloc).toMatch(/compterAuQuota\(m\.prestataire_id, joursAuQuota\(\{ jours_absents: await lireJoursAbsents\(m\.id, SUPABASE_URL, headers, "bo\/force_complete"\) \}, jours\), SUPABASE_URL, headers, "bo\/force_complete"\)/);
+    expect(bloc).toMatch(/compterAuQuota\(m\.prestataire_id, joursAuQuota\(\{ jours_absents: await lireJoursAbsents\(m\.id, SUPABASE_URL, headers, "bo\/force_complete"\) \}, jours\), SUPABASE_URL, headers, "bo\/force_complete", m\)/);
     expect(bloc).not.toMatch(/currentMC \+ 1/);
   });
   it("l'arrêt complet d'une prestation en cours compte les journées faites", () => {

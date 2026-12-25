@@ -3281,7 +3281,7 @@ ${cvIncomplet ? `
       // par le client et la validation automatique. Ce chemin en tenait sa propre
       // version : une seule journée quelle que soit la durée, et le quota gratuit
       // jamais marqué épuisé à la limite (relecture du 15/10/2026, `e2e/96`).
-      if (m.prestataire_id) await compterAuQuota(m.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "bo/force_complete") }, jours), SUPABASE_URL, headers, "bo/force_complete");
+      if (m.prestataire_id) await compterAuQuota(m.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "bo/force_complete") }, jours), SUPABASE_URL, headers, "bo/force_complete", m);
       await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method:"POST", headers:{...headers,"Prefer":"return=minimal"}, body: JSON.stringify({ action:"force_complete_mission", target_id:mission_id }) }).catch(e => console.error("[bo-action/force_complete_mission] échec ignoré :", e?.message));
       return res.status(200).json({ success:true, montantTotal: totalClient, partPrestataire, cashback: cashbackCredite ? cashback : 0, cashbackNonCredite: !cashbackCredite });
     }

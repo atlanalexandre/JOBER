@@ -289,7 +289,7 @@ export async function executerResolution({
     // avant la validation. Déjà clôturée, la validation l'a comptée (relecture
     // du 15/10/2026, `e2e/96`).
     if (premiereCloture && mission.prestataire_id) {
-      await compterAuQuota(mission.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(mission.id, supabaseUrl, headers, "resolution/verser") }, nombreDeJours(mission)), supabaseUrl, headers, "resolution/verser");
+      await compterAuQuota(mission.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(mission.id, supabaseUrl, headers, "resolution/verser") }, nombreDeJours(mission)), supabaseUrl, headers, "resolution/verser", mission);
     }
     return { ok: true, statut: "completed" };
   }
@@ -482,7 +482,7 @@ export async function executerResolution({
   // quota si aucune validation ne l'a comptée (relecture du 15/10/2026).
   // Intégralement remboursée, elle ne compte pas.
   if (aVerser && premiereClotureRemb && mission.prestataire_id) {
-    await compterAuQuota(mission.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(mission.id, supabaseUrl, headers, "resolution/rembourser") }, nombreDeJours(mission)), supabaseUrl, headers, "resolution/rembourser");
+    await compterAuQuota(mission.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(mission.id, supabaseUrl, headers, "resolution/rembourser") }, nombreDeJours(mission)), supabaseUrl, headers, "resolution/rembourser", mission);
   }
   // Facture déjà émise : l'avoir la corrige de ce que le prestataire ne
   // touchera pas (revue du 23/12/2026). Sans facture, rien à corriger — celle

@@ -853,7 +853,7 @@ export default async function handler(req, res) {
             `${SUPABASE_URL}/rest/v1/missions`
             + `?payout_status=eq.pending&status=eq.completed`
             + `&payout_due_at=lte.${encodeURIComponent(maintenant)}`
-            + `&select=id,prestataire_id,payout_amount,payout_hold_reason,payout_hold_until,metier,sector,date,stripe_payment_intent`
+            + `&select=id,prestataire_id,payout_amount,payout_hold_reason,payout_hold_until,metier,sector,date,stripe_payment_intent,cashback_applique`
             + `&order=payout_due_at.asc,id.asc`,
             headers
           );
@@ -1036,7 +1036,12 @@ export default async function handler(req, res) {
 
               // Paiement intégralement remboursé à la main chez Stripe : on ne verse
               // pas sur de l'argent rendu au client (api/_virement.js, 24/12/2026).
-              const repris = await paiementRembourseEnEntier(m.stripe_payment_intent, STRIPE_SK_V);
+              // Réglée en partie en cashback, la carte n'a porté qu'une part du prix :
+              // un remboursement légitime (litige, décalage…) plafonné à ce que la
+              // carte a payé peut la vider alors qu'une part reste due au
+              // prestataire (relecture du 25/12/2026). Pas de contrôle dans ce cas.
+              const repris = Number(m.cashback_applique) > 0 ? { rembourse: false }
+                : await paiementRembourseEnEntier(m.stripe_payment_intent, STRIPE_SK_V);
               if (repris.rembourse) {
                 const retenu = await ecrireVerifie(`${SUPABASE_URL}/rest/v1/missions?id=eq.${m.id}&payout_status=eq.processing`,
                   // Sans motif : la liste des motifs de l'art. 7.4 (contrainte de la base)
@@ -1045,8 +1050,13 @@ export default async function handler(req, res) {
                   // vérification rejoue au passage suivant.
                   { payout_status: "held" },
                   headers, `versements/paiement remboursé ${m.id}`);
+                // Non retenu : il retombe en attente plutôt que de rester « en
+                // cours » à jamais (le traitement ne relit que l'attente) ; le
+                // contrôle rejouera au passage suivant.
+                if (!retenu) await ecrireVerifie(`${SUPABASE_URL}/rest/v1/missions?id=eq.${m.id}&payout_status=eq.processing`,
+                  { payout_status: "pending" }, headers, `versements/retour en attente ${m.id}`);
                 console.error(`[versements] ⚠️ ${m.id} NON VERSÉ : le paiement ${m.stripe_payment_intent} a été intégralement remboursé `
-                  + `hors d'ALANE. Versement ${retenu ? "retenu" : "NON retenu (reste en cours)"} — à trancher dans le back-office.`);
+                  + `hors d'ALANE. Versement ${retenu ? "retenu" : "remis en attente"} — à trancher dans le back-office.`);
                 continue;
               }
 
@@ -2740,7 +2750,7 @@ ${(() => {
               autoValidated++;
               // Le quota du mois, comme à la validation par le client : sans lui,
               // une prestation validée automatiquement ne comptait nulle part.
-              if (m.prestataire_id) await compterAuQuota(m.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "cron/validation automatique") }, nombreDeJours(m)), SUPABASE_URL, headers, "cron/validation automatique");
+              if (m.prestataire_id) await compterAuQuota(m.prestataire_id, joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "cron/validation automatique") }, nombreDeJours(m)), SUPABASE_URL, headers, "cron/validation automatique", m);
               // Série hebdomadaire : même suite que la validation par le client
               // (`complete`). Sans elle, une semaine validée automatiquement
               // arrêtait la série sans que personne le sache.
