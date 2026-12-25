@@ -143,7 +143,7 @@ export async function lireReports(ids, supabaseUrl, headers, contexte = "report"
  */
 export async function expirerReports({ supabaseUrl, headers, notifier, nowMs = Date.now() }) {
   try {
-    const r = await fetch(`${supabaseUrl}/rest/v1/missions?report_demande=not.is.null`
+    const r = await fetch(`${supabaseUrl}/rest/v1/missions?report_demande=not.is.null&status=eq.assigned`
       + "&select=id,client_id,date,date_debut,heure_debut,metier,titre,sector,report_demande&limit=500", { headers });
     if (!r.ok) {
       const t = await r.text().catch(() => "");

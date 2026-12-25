@@ -699,7 +699,7 @@ async function joursAAccepter(missionId, SUPABASE_URL, headers) {
   return jours.length ? jours : [dateDuJourFr()];
 }
 
-export async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers, missionId = null) {
+export async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers, missionId = null, joursImposes = null) {
   try {
     const prRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${prestataireId}&select=missions_completed_month,trial_exhausted,plan_abonnement,subscription_end_date`, { headers });
     const prData = await prRes.json();
@@ -733,7 +733,8 @@ export async function quotaMensuelAtteint(prestataireId, SUPABASE_URL, headers, 
         limite: limit,
         faits: Number(prProfile?.missions_completed_month) || 0,
         moisCourant: dateDuJourFr().slice(0, 7),
-        joursAAccepter: await joursAAccepter(missionId, SUPABASE_URL, headers),
+        // `joursImposes` : les jours qu'occupera la prestation une fois reportée.
+        joursAAccepter: Array.isArray(joursImposes) && joursImposes.length ? joursImposes : await joursAAccepter(missionId, SUPABASE_URL, headers),
         joursEngages: await joursEngages(prestataireId, SUPABASE_URL, headers, missionId),
       });
       if (verdict) {
@@ -870,8 +871,19 @@ async function toujoursRefusee(missionId, supabaseUrl, headers) {
  * au compteur, et la place se libérait — un compte gratuit dont les clients
  * ne valident pas eux-mêmes n'avait plus de limite (étude du 14/10/2026).
  */
-export async function compterAuQuota(prestataireId, jours, supabaseUrl, headers, contexte) {
+export async function compterAuQuota(prestataireId, jours, supabaseUrl, headers, contexte, mission = null) {
   try {
+    // Le quota se compte par mois civil (verdictQuotaParMois) : les jours d'un
+    // mois déjà écoulé ne pèsent pas sur le mois en cours. Une série du 28/12
+    // au 03/01 validée le 03/01 ajoutait ses sept jours à janvier (relecture du
+    // 25/12/2026). Les jours comptés étant les premiers de la prestation, on
+    // retire ceux des mois précédents.
+    if (mission) {
+      const moisCourant = dateDuJourFr().slice(0, 7);
+      const avant = joursCouverts(mission).filter(j => j.slice(0, 7) < moisCourant).length;
+      jours = Math.max(0, (Number(jours) || 0) - avant);
+      if (!(jours > 0)) return;
+    }
     // Récupérer le compteur actuel du prestataire et son plan. La lecture de
     // user_metadata a été retirée : elle ne servait qu'au repli sur le plan
     // qu'elle annonce, désormais sans valeur — un appel de moins à l'API Auth.
@@ -2645,7 +2657,7 @@ export default async function handler(req, res) {
       if (mission.prestataire_id) console.log(`[complete] versement programmé au ${new Date(echeanceVersement).toISOString()} — prestation ${mission_id}`);
 
       // Le quota du mois — partagé avec la validation automatique (cron).
-      if (mission.prestataire_id) await compterAuQuota(mission.prestataire_id, joursFaitsValides, SUPABASE_URL, headers, "complete");
+      if (mission.prestataire_id) await compterAuQuota(mission.prestataire_id, joursFaitsValides, SUPABASE_URL, headers, "complete", mission);
 
       return res.status(200).json({ success: true, montantTotal: partPrestataire, totalClient, cashbackEarned, newBalance });
     }
@@ -4828,6 +4840,10 @@ export default async function handler(req, res) {
         }
         const conflit = await checkPrestaireConflict(caller.id, prestationReportee(m, r), SUPABASE_URL, headers, mission_id);
         if (conflit) return res.status(409).json({ error: "Vous avez déjà une prestation sur ce créneau : refusez le report, ou libérez-vous d'abord." });
+        // Le quota se compte par mois civil : reporter dans un autre mois peut
+        // le dépasser — le même refus qu'à l'acceptation (relecture du 25/12/2026).
+        const quota = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers, mission_id, joursCouverts(prestationReportee(m, r)));
+        if (quota) return res.status(403).json(quota);
       }
       const w = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&status=eq.assigned&started_at=is.null&report_demande=not.is.null`, {
         method: "PATCH", headers: { ...headers, "Prefer": "return=representation" },
@@ -5037,7 +5053,7 @@ export default async function handler(req, res) {
       if (!isUuid(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
 
       const mRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,client_id,prestataire_id,status,stripe_payment_intent,montant_total,metier,sector,date,date_debut,date_fin,heure_debut,hours,actual_hours,tarif_horaire,extra_hours_appliquees,montant_heures_ajoutees,heures_ajoutees_dernier_jour,heures_ajoutees_detail,extra_hours_tarif,heures_perdues,started_at,cancellation_reason,recurrence,arrival_delay_minutes,delay_status`,
+        `${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&select=id,client_id,prestataire_id,status,stripe_payment_intent,montant_total,metier,sector,date,date_debut,date_fin,heure_debut,hours,actual_hours,tarif_horaire,extra_hours_appliquees,montant_heures_ajoutees,heures_ajoutees_dernier_jour,heures_ajoutees_detail,extra_hours_tarif,heures_perdues,started_at,cancellation_reason,recurrence,arrival_delay_minutes,delay_status,validation_prestataire`,
         { headers }
       );
       const mData = await mRes.json();
@@ -5301,6 +5317,12 @@ export default async function handler(req, res) {
               payment_intent: mission.stripe_payment_intent,
               amount: String(refundCents),
               reason: "requested_by_customer",
+              "metadata[alane_operation]": `arret-${mission_id}-${aujourdHui}`,
+              "metadata[mission]": mission_id,
+              // Les frais rendus (arrêt par le prestataire) sont déjà retirés de
+              // `montant_total` : le litige ne doit pas les déduire une seconde
+              // fois (remboursementsDuPaiement, relecture du 25/12/2026).
+              ...(fraisRendus > 0 ? { "metadata[alane_frais_rendus]": String(Math.min(refundCents ?? Math.round(refundAmount * 100), Math.round(fraisRendus * 100))) } : {}),
             }).toString(),
           });
           const rfData = await rfRes.json();
@@ -5448,7 +5470,7 @@ export default async function handler(req, res) {
       // jour, pas les journées annulées. Elle quittait les « en cours » sans y
       // être ajoutée : la place se libérait (relecture du 15/10/2026, `e2e/96`).
       if (annulerReste && proratedAmount > 0 && mission.prestataire_id) {
-        await compterAuQuota(mission.prestataire_id, Math.max(1, joursPrestation - joursRestantsBruts - absentsJusquAujourdHui), SUPABASE_URL, headers, "cancel_in_progress");
+        await compterAuQuota(mission.prestataire_id, Math.max(1, joursPrestation - joursRestantsBruts - absentsJusquAujourdHui), SUPABASE_URL, headers, "cancel_in_progress", mission);
       }
 
       // Décalage jamais arbitré, prestation arrêtée : elle se clôt ICI, et la

@@ -1270,6 +1270,10 @@ décembre, bloquait décembre. Les trois chemins d'acceptation (prestataire, lie
 et l'acceptation d'une proposition par le client l'utilisent ; `refresh_plan` renvoie
 `jours_utilises`, que le compteur de l'écran affiche (`src/tests/api/quota-en-jours.test.js`,
 `e2e/111`). La supprimer de la base reste à décider (règle 2.4).
+À la clôture, `compterAuQuota()` n'ajoute au compteur que les jours **du mois en cours** : ceux d'un
+mois écoulé en sont retirés (relecture du 25/12/2026). Une série du 28/12 au 03/01 validée le 03/01
+ajoutait ses sept jours à janvier, et une prestation que la règle d'acceptation annonçait possible
+était refusée.
 
 - Le compteur `missions_completed_month` est incrémenté par `compterAuQuota()` (`api/missions.js`) à la
   validation par le client **et**, depuis le 14/10/2026, à la validation automatique — qui ne
@@ -4982,10 +4986,11 @@ Avant, changer de date imposait d'annuler — frais de service perdus — puis d
 - **Demande** (`demander_report`) : le créneau du prestataire est vérifié, puis `report_demande`
   `{ date, heure_debut, demande_le, echeance }` est écrit sous condition (aucune autre demande,
   aucun report déjà fait). Le prestataire est prévenu. Échéance : 24 h.
-- **Réponse** (`repondre_report`, prestataire seulement) : « accepter » revérifie le créneau, puis
+- **Réponse** (`repondre_report`, prestataire seulement) : « accepter » revérifie le créneau et le
+  quota du mois où tombent les nouveaux jours (relecture du 25/12/2026), puis
   écrit date, heure, période décalée (`periodeDecalee`), `reports_faits + 1` ; « refuser » efface la
   demande. Le client est prévenu dans les deux cas.
-- **Sans réponse** : la tâche planifiée (`expirerReports`, toutes les 2 h) efface la demande échue et
+- **Sans réponse** : la tâche planifiée (`expirerReports`, toutes les 2 h) efface la demande échue — d'une prestation encore prévue seulement (`status=assigned`) — et
   prévient le client ; la prestation reste à sa date.
 - **Argent** : aucun mouvement. À moins de 24 h, pas de report : l'annulation tardive s'applique
   (prix remboursé, frais retenus) — l'équivalent d'un « report avec frais retenus ».
@@ -5573,7 +5578,10 @@ enregistré » au back-office), avec une alerte dans le journal. Un remboursemen
 dans le tableau de bord Stripe ne prévenait personne, et le prestataire était payé sur de
 l'argent déjà rendu au client. Un remboursement **partiel** ne bloque rien (décalage, journée
 non assurée : déjà comptés dans le montant) ; un paiement illisible non plus. Levé au
-back-office, le versement est revérifié au passage suivant. **Rembourser se fait depuis le
+back-office, le versement est revérifié au passage suivant. Pas de contrôle sur une réservation
+réglée en partie en cashback (`cashback_applique > 0`) : la carte n'ayant porté qu'une part du prix,
+un remboursement légitime plafonné à ce qu'elle a payé peut la vider alors qu'une part reste due
+(relecture du 25/12/2026). **Rembourser se fait depuis le
 back-office d'ALANE, jamais depuis Stripe.**
 
 #### Retenue (art. 7.4) et sommes dues (art. 8B.3)
