@@ -880,7 +880,13 @@ export async function compterAuQuota(prestataireId, jours, supabaseUrl, headers,
     // retire ceux des mois précédents.
     if (mission) {
       const moisCourant = dateDuJourFr().slice(0, 7);
-      const avant = joursCouverts(mission).filter(j => j.slice(0, 7) < moisCourant).length;
+      // Les journées non assurées sont déjà retirées de `jours` par l'appelant :
+      // celles d'un mois écoulé ne sont pas retirées une seconde fois
+      // (relecture du 26/12/2026).
+      const absents = new Set(mission.id
+        ? joursAbsents({ jours_absents: await lireJoursAbsents(mission.id, supabaseUrl, headers, contexte) }).map(e => e.jour)
+        : []);
+      const avant = joursCouverts(mission).filter(j => j.slice(0, 7) < moisCourant && !absents.has(j)).length;
       jours = Math.max(0, (Number(jours) || 0) - avant);
       if (!(jours > 0)) return;
     }
