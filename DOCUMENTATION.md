@@ -1271,7 +1271,8 @@ et l'acceptation d'une proposition par le client l'utilisent ; `refresh_plan` re
 `jours_utilises`, que le compteur de l'écran affiche (`src/tests/api/quota-en-jours.test.js`,
 `e2e/111`). La supprimer de la base reste à décider (règle 2.4).
 À la clôture, `compterAuQuota()` n'ajoute au compteur que les jours **du mois en cours** : ceux d'un
-mois écoulé en sont retirés (relecture du 25/12/2026). Une série du 28/12 au 03/01 validée le 03/01
+mois écoulé en sont retirés (relecture du 25/12/2026). Une journée non assurée d'un mois écoulé, déjà retirée par
+l'appelant, ne l'est pas une seconde fois (26/12/2026). Une série du 28/12 au 03/01 validée le 03/01
 ajoutait ses sept jours à janvier, et une prestation que la règle d'acceptation annonçait possible
 était refusée.
 
@@ -5578,10 +5579,12 @@ enregistré » au back-office), avec une alerte dans le journal. Un remboursemen
 dans le tableau de bord Stripe ne prévenait personne, et le prestataire était payé sur de
 l'argent déjà rendu au client. Un remboursement **partiel** ne bloque rien (décalage, journée
 non assurée : déjà comptés dans le montant) ; un paiement illisible non plus. Levé au
-back-office, le versement est revérifié au passage suivant. Pas de contrôle sur une réservation
-réglée en partie en cashback (`cashback_applique > 0`) : la carte n'ayant porté qu'une part du prix,
-un remboursement légitime plafonné à ce qu'elle a payé peut la vider alors qu'une part reste due
-(relecture du 25/12/2026). **Rembourser se fait depuis le
+back-office, le versement est revérifié au passage suivant. Sur une réservation réglée en partie
+en cashback (`cashback_applique > 0`), la carte n'a porté qu'une part du prix : un remboursement
+légitime plafonné à ce qu'elle a payé peut la vider alors qu'une part reste due (relecture du
+25/12/2026). Seul compte alors un remboursement **sans étiquette d'ALANE** (`etiqueteParAlane()` :
+`alane_operation`, `mission`, `mission_id` ou `motif` dans ses métadonnées) — celui fait à la main
+dans le tableau de bord (relecture du 26/12/2026). **Rembourser se fait depuis le
 back-office d'ALANE, jamais depuis Stripe.**
 
 #### Retenue (art. 7.4) et sommes dues (art. 8B.3)

@@ -1039,9 +1039,10 @@ export default async function handler(req, res) {
               // Réglée en partie en cashback, la carte n'a porté qu'une part du prix :
               // un remboursement légitime (litige, décalage…) plafonné à ce que la
               // carte a payé peut la vider alors qu'une part reste due au
-              // prestataire (relecture du 25/12/2026). Pas de contrôle dans ce cas.
-              const repris = Number(m.cashback_applique) > 0 ? { rembourse: false }
-                : await paiementRembourseEnEntier(m.stripe_payment_intent, STRIPE_SK_V);
+              // prestataire (relecture du 25/12/2026) : seul un remboursement non
+              // étiqueté par ALANE retient alors le versement (26/12/2026).
+              const repris = await paiementRembourseEnEntier(m.stripe_payment_intent, STRIPE_SK_V,
+                { horsAlaneSeulement: Number(m.cashback_applique) > 0 });
               if (repris.rembourse) {
                 const retenu = await ecrireVerifie(`${SUPABASE_URL}/rest/v1/missions?id=eq.${m.id}&payout_status=eq.processing`,
                   // Sans motif : la liste des motifs de l'art. 7.4 (contrainte de la base)

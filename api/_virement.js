@@ -96,11 +96,17 @@ export function avisDeVersement(m, montant, issue) {
 // Illisible, on ne bloque pas : la règle d'avant s'applique.
 // ═══════════════════════════════════════════════════════════════════════════
 
+/** Un remboursement créé par ALANE porte une de ces étiquettes. */
+export function etiqueteParAlane(rf) {
+  const m = rf?.metadata || {};
+  return Boolean(m.alane_operation || m.mission || m.mission_id || m.motif);
+}
+
 /**
  * Le paiement de la réservation a-t-il été intégralement remboursé ?
  * @returns {Promise<{lu:boolean, rembourse:boolean}>}
  */
-export async function paiementRembourseEnEntier(intentId, stripeKey) {
+export async function paiementRembourseEnEntier(intentId, stripeKey, { horsAlaneSeulement = false } = {}) {
   if (!intentId || !String(intentId).startsWith("pi_") || !stripeKey) return { lu: false, rembourse: false };
   try {
     const r = await fetch(`https://api.stripe.com/v1/payment_intents/${encodeURIComponent(intentId)}?expand[]=latest_charge`,
@@ -113,7 +119,21 @@ export async function paiementRembourseEnEntier(intentId, stripeKey) {
     const charge = pi?.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
     const recu = Number(pi?.amount_received || 0);
     const rendu = Number(charge?.amount_refunded || 0);
-    return { lu: true, rembourse: Boolean(charge?.refunded) || (recu > 0 && rendu >= recu) };
+    const enEntier = Boolean(charge?.refunded) || (recu > 0 && rendu >= recu);
+    if (!enEntier || !horsAlaneSeulement) return { lu: true, rembourse: enEntier };
+    // Réservation réglée en partie en cashback : la carte n'a porté qu'une part
+    // du prix, et un remboursement légitime d'ALANE plafonné à cette part peut
+    // la vider alors qu'une part reste due au prestataire. Seul compte alors un
+    // remboursement que rien n'étiquette comme venant d'ALANE — celui fait à la
+    // main dans le tableau de bord (relecture du 26/12/2026).
+    const lr = await fetch(`https://api.stripe.com/v1/refunds?payment_intent=${encodeURIComponent(intentId)}&limit=100`,
+      { headers: { "Authorization": `Bearer ${stripeKey}` } });
+    if (!lr.ok) {
+      console.error(`[versements] remboursements de ${intentId} illisibles (${lr.status}) — versement non bloqué.`);
+      return { lu: false, rembourse: false };
+    }
+    const liste = (await lr.json())?.data || [];
+    return { lu: true, rembourse: liste.some(rf => rf?.status !== "failed" && !etiqueteParAlane(rf)) };
   } catch (e) {
     console.error(`[versements] paiement ${intentId} illisible :`, e.message, "— versement non bloqué.");
     return { lu: false, rembourse: false };

@@ -51,8 +51,8 @@ describe("report de date", () => {
 
 describe("versement sur un paiement remboursé", () => {
   const cron = lire("cron-reset-monthly.js");
-  it("pas de contrôle quand une part du prix a été réglée en cashback", () => {
-    expect(cron).toContain("Number(m.cashback_applique) > 0 ? { rembourse: false }");
+  it("part réglée en cashback : contrôle limité aux remboursements non étiquetés par ALANE", () => {
+    expect(cron).toContain("{ horsAlaneSeulement: Number(m.cashback_applique) > 0 }");
   });
   it("retenue non écrite : retour en attente, jamais « en cours » à jamais", () => {
     expect(cron).toContain("if (!retenu) await ecrireVerifie(");

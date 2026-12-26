@@ -25,7 +25,7 @@ describe("paiementRembourseEnEntier", () => {
 describe("traitement des versements", () => {
   const src = readFileSync(new URL("../../../api/cron-reset-monthly.js", import.meta.url), "utf8");
   it("vérifie le paiement juste avant le virement, et retient au lieu de verser", () => {
-    const i = src.indexOf("paiementRembourseEnEntier(m.stripe_payment_intent, STRIPE_SK_V)");
+    const i = src.indexOf("paiementRembourseEnEntier(m.stripe_payment_intent, STRIPE_SK_V,");
     expect(i).toBeGreaterThan(0);
     expect(i).toBeLessThan(src.indexOf('fetch("https://api.stripe.com/v1/transfers"'));
     expect(src).toContain("versements/paiement remboursé");
