@@ -224,7 +224,7 @@ export default async function handler(req, res) {
             method: "POST",
             headers: { "Authorization": `Bearer ${cleStripe}`, "Content-Type": "application/x-www-form-urlencoded",
               "Idempotency-Key": `refund-abandon-${c.id}-${pi.id}` },
-            body: new URLSearchParams({ payment_intent: pi.id, reason: "requested_by_customer" }).toString(),
+            body: new URLSearchParams({ payment_intent: pi.id, "metadata[alane_operation]": "abandon", reason: "requested_by_customer" }).toString(),
           });
           const rd = await rr.json().catch(() => null);
           if (!rd?.id && rd?.error?.code !== "charge_already_refunded") {

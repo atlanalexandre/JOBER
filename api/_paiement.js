@@ -280,7 +280,7 @@ export async function rembourserDoublonPaiement(intentId, contexte) {
     const rr = await fetch("https://api.stripe.com/v1/refunds", {
       method: "POST",
       headers: { "Authorization": `Bearer ${cle}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `refund-doublon-${intentId}` },
-      body: new URLSearchParams({ payment_intent: intentId, reason: "duplicate" }).toString(),
+      body: new URLSearchParams({ payment_intent: intentId, "metadata[alane_operation]": "doublon", reason: "duplicate" }).toString(),
     });
     const rd = await rr.json().catch(() => null);
     if (rd?.id || rd?.error?.code === "charge_already_refunded") {

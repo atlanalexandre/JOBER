@@ -24,7 +24,7 @@ describe("quota : les jours d'un mois écoulé ne comptent pas au mois en cours"
     const appels = ["missions.js", "_resolution.js", "bo-action.js", "cron-reset-monthly.js"]
       .flatMap(f => lire(f).split("\n").filter(l => l.includes("compterAuQuota(") && !l.includes("export")));
     expect(appels).toHaveLength(6);
-    for (const l of appels) expect(l).toMatch(/, (m|mission)\);\s*$/);
+    for (const l of appels) expect(l).toMatch(/, (m|mission|\{ \.\.\.mission, id: mission_id \})\);\s*$/);
   });
 });
 

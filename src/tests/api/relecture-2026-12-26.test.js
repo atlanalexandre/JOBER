@@ -40,3 +40,32 @@ describe("paiement remboursé en entier, part réglée en cashback", () => {
     expect(etiqueteParAlane({ metadata: {} })).toBe(false);
   });
 });
+
+// Relecture du 27/12/2026.
+import { readFileSync, readdirSync } from "node:fs";
+
+describe("relecture du 27/12 : remboursements et quota", () => {
+  it("chaque remboursement créé par ALANE porte une étiquette d'ALANE", () => {
+    const dossier = new URL("../../../api/", import.meta.url);
+    const manquants = [];
+    for (const f of readdirSync(dossier).filter(n => n.endsWith(".js"))) {
+      const lignes = readFileSync(new URL(f, dossier), "utf8").split("\n");
+      lignes.forEach((l, i) => {
+        if (!l.includes('fetch("https://api.stripe.com/v1/refunds"')) return;
+        const corps = lignes.slice(Math.max(0, i - 25), i + 25).join("\n");
+        if (!/metadata\[(alane_operation|mission|mission_id|motif)\]/.test(corps)) manquants.push(`${f}:${i + 1}`);
+      });
+    }
+    expect(manquants).toEqual([]);
+  });
+  it("remboursement non étiqueté mais annulé : ne retient pas le versement", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url) => url.includes("/v1/refunds?")
+      ? rep({ data: [{ status: "canceled", metadata: {} }, { status: "succeeded", metadata: { alane_operation: "litige-m1" } }] })
+      : rep({ amount_received: 9000, latest_charge: { refunded: true, amount_refunded: 9000 } })));
+    expect((await paiementRembourseEnEntier("pi_1", "sk", { horsAlaneSeulement: true })).rembourse).toBe(false);
+  });
+  it("validation par le client : l'identifiant de la prestation est transmis au quota", () => {
+    const src = readFileSync(new URL("../../../api/missions.js", import.meta.url), "utf8");
+    expect(src).toContain('"complete", { ...mission, id: mission_id });');
+  });
+});
