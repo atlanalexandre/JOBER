@@ -62,7 +62,7 @@ export async function rembourserDepuisLeBO(m, contexte) {
       method: "POST",
       // Un double clic ne rembourse pas deux fois.
       headers: { ...h, "Idempotency-Key": `bo-refund-${m.id}` },
-      body: new URLSearchParams({ payment_intent: m.stripe_payment_intent, reason: "requested_by_customer" }).toString(),
+      body: new URLSearchParams({ payment_intent: m.stripe_payment_intent, "metadata[alane_operation]": "bo-remboursement", reason: "requested_by_customer" }).toString(),
     });
     const d = await r.json().catch(() => ({}));
     // Déjà entièrement remboursé (par un autre chemin) : l'état voulu est atteint.
@@ -115,7 +115,7 @@ export async function rembourserHeuresSupp(missionId, cle, contexte) {
         method: "POST",
         headers: { "Authorization": `Bearer ${cle}`, "Content-Type": "application/x-www-form-urlencoded",
           "Idempotency-Key": `bo-refund-supp-${pi.id}` },
-        body: new URLSearchParams({ payment_intent: pi.id, reason: "requested_by_customer" }).toString(),
+        body: new URLSearchParams({ payment_intent: pi.id, "metadata[alane_operation]": "bo-remboursement", reason: "requested_by_customer" }).toString(),
       });
       const d = await r.json().catch(() => ({}));
       if ((r.ok && d?.id) || d?.error?.code === "charge_already_refunded") bilan.rembourses++;

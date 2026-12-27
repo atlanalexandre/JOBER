@@ -138,7 +138,7 @@ async function rembourser(pi, cleStripe) {
     method: "POST",
     headers: { "Authorization": `Bearer ${cleStripe}`, "Content-Type": "application/x-www-form-urlencoded",
       "Idempotency-Key": `refund-heures-supp-${pi.id}` },
-    body: new URLSearchParams({ payment_intent: pi.id, reason: "requested_by_customer" }).toString(),
+    body: new URLSearchParams({ payment_intent: pi.id, "metadata[alane_operation]": "heures-supp-rattrapage", reason: "requested_by_customer" }).toString(),
   });
   const d = await r.json().catch(() => null);
   return !!(d?.id || d?.error?.code === "charge_already_refunded");

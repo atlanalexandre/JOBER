@@ -141,7 +141,7 @@ async function rembourserPrestation(mission, supabaseUrl, hdrs) {
         // remboursée qu'une fois, quel que soit le chemin qui le déclenche.
         "Idempotency-Key": `refund-nonhonoree-${mission.id}`,
       },
-      body: new URLSearchParams({ payment_intent: intent, reason: "requested_by_customer" }).toString(),
+      body: new URLSearchParams({ payment_intent: intent, "metadata[alane_operation]": "cron-remboursement", reason: "requested_by_customer" }).toString(),
     });
     const d = await r.json();
     if (d.id) {

@@ -133,7 +133,9 @@ export async function paiementRembourseEnEntier(intentId, stripeKey, { horsAlane
       return { lu: false, rembourse: false };
     }
     const liste = (await lr.json())?.data || [];
-    return { lu: true, rembourse: liste.some(rf => rf?.status !== "failed" && !etiqueteParAlane(rf)) };
+    // Un remboursement annulé ou échoué n'a rien rendu : seuls comptent ceux
+    // réussis ou en cours (relecture du 27/12/2026).
+    return { lu: true, rembourse: liste.some(rf => ["succeeded", "pending"].includes(rf?.status) && !etiqueteParAlane(rf)) };
   } catch (e) {
     console.error(`[versements] paiement ${intentId} illisible :`, e.message, "— versement non bloqué.");
     return { lu: false, rembourse: false };

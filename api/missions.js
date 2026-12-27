@@ -252,7 +252,7 @@ async function rembourserPrestation(mission, supabaseUrl, serviceHeaders, motif)
         // deux remboursements à Stripe, dont le second en erreur.
         "Idempotency-Key": `refund-nonhonoree-${mission.id}`,
       },
-      body: new URLSearchParams({ payment_intent: intent, reason: "requested_by_customer" }).toString(),
+      body: new URLSearchParams({ payment_intent: intent, "metadata[alane_operation]": "remboursement", reason: "requested_by_customer" }).toString(),
     });
     const d = await r.json();
     if (d.id) {
@@ -339,7 +339,7 @@ async function rembourserRefusApresPaiement(missionId, intentId, motif, supabase
         // le second appel rembourserait un paiement déjà remboursé.
         "Idempotency-Key": `refus-${missionId}`,
       },
-      body: new URLSearchParams({ payment_intent: intentId }).toString(),
+      body: new URLSearchParams({ payment_intent: intentId, "metadata[alane_operation]": "remboursement" }).toString(),
     });
     const data = await rf.json().catch(() => ({}));
     if (!data?.id) {
@@ -1348,7 +1348,7 @@ export async function appliquerHeuresSupp({ missionId, paymentIntent, clientId, 
       method: "POST",
       headers: { "Authorization": `Bearer ${stripeKey}`, "Content-Type": "application/x-www-form-urlencoded",
                  "Idempotency-Key": `refund-heures-supp-${pi.id}` },
-      body: new URLSearchParams({ payment_intent: pi.id, reason: "requested_by_customer" }).toString(),
+      body: new URLSearchParams({ payment_intent: pi.id, "metadata[alane_operation]": "heures-supp", reason: "requested_by_customer" }).toString(),
     }).catch(e => { console.error(`[heures_supp] remboursement ${pi.id} impossible :`, e.message); return null; });
     const rbData = rb ? await rb.json().catch(() => ({})) : {};
     if (!rbData.id) {
@@ -2663,7 +2663,7 @@ export default async function handler(req, res) {
       if (mission.prestataire_id) console.log(`[complete] versement programmé au ${new Date(echeanceVersement).toISOString()} — prestation ${mission_id}`);
 
       // Le quota du mois — partagé avec la validation automatique (cron).
-      if (mission.prestataire_id) await compterAuQuota(mission.prestataire_id, joursFaitsValides, SUPABASE_URL, headers, "complete", mission);
+      if (mission.prestataire_id) await compterAuQuota(mission.prestataire_id, joursFaitsValides, SUPABASE_URL, headers, "complete", { ...mission, id: mission_id });
 
       return res.status(200).json({ success: true, montantTotal: partPrestataire, totalClient, cashbackEarned, newBalance });
     }
@@ -4587,6 +4587,7 @@ export default async function handler(req, res) {
         try {
           const stripeBody = new URLSearchParams({
             payment_intent: mission.stripe_payment_intent,
+            "metadata[alane_operation]": "annulation-client",
             amount: String(refundAmount),
             reason: "requested_by_customer",
           });
@@ -5955,6 +5956,7 @@ export default async function handler(req, res) {
             },
             body: new URLSearchParams({
               payment_intent: mid.stripe_payment_intent,
+              "metadata[alane_operation]": "mauvaise-personne",
               amount: String(montantDu),
               // PAS « fraudulent » : ce motif inscrit la carte ET l'e-mail du
               // client sur la liste de blocage Radar du compte — le client qui
@@ -7941,6 +7943,7 @@ export default async function handler(req, res) {
               },
               body: new URLSearchParams({
                 payment_intent: mission.stripe_payment_intent,
+                "metadata[alane_operation]": "annulation-prestataire",
                 reason: "requested_by_customer",
               }).toString(),
             });

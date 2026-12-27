@@ -5584,7 +5584,10 @@ en cashback (`cashback_applique > 0`), la carte n'a porté qu'une part du prix :
 légitime plafonné à ce qu'elle a payé peut la vider alors qu'une part reste due (relecture du
 25/12/2026). Seul compte alors un remboursement **sans étiquette d'ALANE** (`etiqueteParAlane()` :
 `alane_operation`, `mission`, `mission_id` ou `motif` dans ses métadonnées) — celui fait à la main
-dans le tableau de bord (relecture du 26/12/2026). **Rembourser se fait depuis le
+dans le tableau de bord (relecture du 26/12/2026). Depuis le 27/12/2026, **chaque** remboursement créé par
+ALANE porte `metadata[alane_operation]` (un test le vérifie sur tout `api/`), et seuls comptent les
+remboursements réussis ou en cours — un remboursement annulé n'a rien rendu. Les remboursements
+antérieurs à cette date ne sont pas tous étiquetés ; la production n'avait aucune prestation. **Rembourser se fait depuis le
 back-office d'ALANE, jamais depuis Stripe.**
 
 #### Retenue (art. 7.4) et sommes dues (art. 8B.3)
