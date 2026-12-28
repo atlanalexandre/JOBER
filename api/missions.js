@@ -252,7 +252,7 @@ async function rembourserPrestation(mission, supabaseUrl, serviceHeaders, motif)
         // deux remboursements à Stripe, dont le second en erreur.
         "Idempotency-Key": `refund-nonhonoree-${mission.id}`,
       },
-      body: new URLSearchParams({ payment_intent: intent, "metadata[alane_operation]": "remboursement", reason: "requested_by_customer" }).toString(),
+      body: new URLSearchParams({ payment_intent: intent, "metadata[alane_operation]": "remboursement-non-honoree", reason: "requested_by_customer" }).toString(),
     });
     const d = await r.json();
     if (d.id) {
