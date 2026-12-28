@@ -5582,12 +5582,17 @@ non assurée : déjà comptés dans le montant) ; un paiement illisible non plus
 back-office, le versement est revérifié au passage suivant. Sur une réservation réglée en partie
 en cashback (`cashback_applique > 0`), la carte n'a porté qu'une part du prix : un remboursement
 légitime plafonné à ce qu'elle a payé peut la vider alors qu'une part reste due (relecture du
-25/12/2026). Seul compte alors un remboursement **sans étiquette d'ALANE** (`etiqueteParAlane()` :
-`alane_operation`, `mission`, `mission_id` ou `motif` dans ses métadonnées) — celui fait à la main
-dans le tableau de bord (relecture du 26/12/2026). Depuis le 27/12/2026, **chaque** remboursement créé par
-ALANE porte `metadata[alane_operation]` (un test le vérifie sur tout `api/`), et seuls comptent les
-remboursements réussis ou en cours — un remboursement annulé n'a rien rendu. Les remboursements
-antérieurs à cette date ne sont pas tous étiquetés ; la production n'avait aucune prestation. **Rembourser se fait depuis le
+25/12/2026). Seul y échappe alors un remboursement d'ALANE **qui laisse une
+part due au prestataire** (`laisseUnePartDue()` : litige tranché `resolution-…`, journée non assurée
+`absence-…`, arrêt en cours `arret-…`, heures non faites après un décalage `motif=heures_non_faites`).
+Tout autre remboursement retient le versement : fait à la main dans Stripe, ou remboursement
+complet d'ALANE (back-office, annulation) — après lui, rien n'est dû (relecture du 28/12/2026 ; du
+26 au 28/12, tout remboursement étiqueté était écarté, y compris le remboursement complet du
+back-office). Chaque remboursement créé par ALANE porte `metadata[alane_operation]` (un test le
+vérifie sur tout `api/`), et seuls comptent les remboursements réussis ou en cours. **Deux appels
+qui partagent une clé d'idempotence envoient exactement le même corps** — sinon Stripe refuse le
+second (`idempotency_error`) : `refund-heures-supp-…` porte `heures-supp`, `refund-nonhonoree-…`
+porte `remboursement-non-honoree`, sur tous leurs chemins (testé). **Rembourser se fait depuis le
 back-office d'ALANE, jamais depuis Stripe.**
 
 #### Retenue (art. 7.4) et sommes dues (art. 8B.3)

@@ -1,7 +1,7 @@
 // Deux défauts trouvés à la relecture du 26/12/2026.
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { compterAuQuota } from "../../../api/missions.js";
-import { paiementRembourseEnEntier, etiqueteParAlane } from "../../../api/_virement.js";
+import { paiementRembourseEnEntier, laisseUnePartDue } from "../../../api/_virement.js";
 
 const rep = (corps, status = 200) => ({ ok: status < 300, status, json: async () => corps, text: async () => "" });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -32,12 +32,14 @@ describe("paiement remboursé en entier, part réglée en cashback", () => {
     expect((await paiementRembourseEnEntier("pi_1", "sk", { horsAlaneSeulement: true })).rembourse).toBe(true);
   });
   it("remboursements d'ALANE seulement (litige, décalage, arrêt) : versé", async () => {
-    simuler([{ status: "succeeded", metadata: { alane_operation: "litige-m1" } }, { status: "succeeded", metadata: { motif: "heures_non_faites", mission: "m1" } }]);
+    simuler([{ status: "succeeded", metadata: { alane_operation: "resolution-m1" } }, { status: "succeeded", metadata: { motif: "heures_non_faites", mission: "m1" } }]);
     expect((await paiementRembourseEnEntier("pi_1", "sk", { horsAlaneSeulement: true })).rembourse).toBe(false);
   });
   it("étiquettes reconnues", () => {
-    expect(etiqueteParAlane({ metadata: { mission: "m1" } })).toBe(true);
-    expect(etiqueteParAlane({ metadata: {} })).toBe(false);
+    for (const op of ["resolution-m1", "absence-m1-2026-12-28", "arret-m1-2026-12-28"])
+      expect(laisseUnePartDue({ metadata: { alane_operation: op } })).toBe(true);
+    expect(laisseUnePartDue({ metadata: { motif: "heures_non_faites", mission: "m1" } })).toBe(true);
+    expect(laisseUnePartDue({ metadata: {} })).toBe(false);
   });
 });
 
@@ -60,12 +62,34 @@ describe("relecture du 27/12 : remboursements et quota", () => {
   });
   it("remboursement non étiqueté mais annulé : ne retient pas le versement", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url) => url.includes("/v1/refunds?")
-      ? rep({ data: [{ status: "canceled", metadata: {} }, { status: "succeeded", metadata: { alane_operation: "litige-m1" } }] })
+      ? rep({ data: [{ status: "canceled", metadata: {} }, { status: "succeeded", metadata: { alane_operation: "resolution-m1" } }] })
       : rep({ amount_received: 9000, latest_charge: { refunded: true, amount_refunded: 9000 } })));
     expect((await paiementRembourseEnEntier("pi_1", "sk", { horsAlaneSeulement: true })).rembourse).toBe(false);
   });
   it("validation par le client : l'identifiant de la prestation est transmis au quota", () => {
     const src = readFileSync(new URL("../../../api/missions.js", import.meta.url), "utf8");
     expect(src).toContain('"complete", { ...mission, id: mission_id });');
+  });
+});
+
+// Relecture du 28/12/2026.
+describe("relecture du 28/12 : clés partagées et remboursements complets", () => {
+  const lire = (f) => readFileSync(new URL(`../../../api/${f}`, import.meta.url), "utf8");
+  const corpsApres = (src, cle) => {
+    const i = src.indexOf(cle);
+    return src.slice(i, i + 600).match(/body: new URLSearchParams\(\{[^}]*\}\)/)?.[0];
+  };
+  it("une même clé d'idempotence porte partout le même corps (sinon Stripe refuse le second appel)", () => {
+    const hs = "`refund-heures-supp-${pi.id}`";
+    expect(corpsApres(lire("missions.js"), hs)).toBe(corpsApres(lire("_rattrapage_heures_supp.js"), hs));
+    const nh = "`refund-nonhonoree-${mission.id}`";
+    expect(corpsApres(lire("missions.js"), nh)).toBe(corpsApres(lire("cron-reset-monthly.js"), nh));
+    expect(corpsApres(lire("missions.js"), nh)).toBeTruthy();
+  });
+  it("remboursement complet du back-office : retient le versement", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url) => url.includes("/v1/refunds?")
+      ? rep({ data: [{ status: "succeeded", metadata: { alane_operation: "bo-remboursement" } }] })
+      : rep({ amount_received: 9000, latest_charge: { refunded: true, amount_refunded: 9000 } })));
+    expect((await paiementRembourseEnEntier("pi_1", "sk", { horsAlaneSeulement: true })).rembourse).toBe(true);
   });
 });

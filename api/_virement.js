@@ -96,10 +96,19 @@ export function avisDeVersement(m, montant, issue) {
 // Illisible, on ne bloque pas : la règle d'avant s'applique.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Un remboursement créé par ALANE porte une de ces étiquettes. */
-export function etiqueteParAlane(rf) {
+/**
+ * Remboursement d'ALANE qui LAISSE une part due au prestataire : litige
+ * tranché, journée non assurée, arrêt en cours, heures non faites après un
+ * décalage. Lui seul est écarté du contrôle « remboursé en entier ».
+ * Tout autre remboursement — fait à la main dans Stripe, ou remboursement
+ * complet d'ALANE (back-office, annulation) — retient le versement : après lui,
+ * rien ne reste dû (relecture du 28/12/2026 ; le 27/12, tout remboursement
+ * étiqueté était écarté, y compris le remboursement complet du back-office).
+ */
+export function laisseUnePartDue(rf) {
   const m = rf?.metadata || {};
-  return Boolean(m.alane_operation || m.mission || m.mission_id || m.motif);
+  if (m.motif === "heures_non_faites") return true;
+  return /^(resolution|absence|arret)-/.test(String(m.alane_operation || ""));
 }
 
 /**
@@ -135,7 +144,7 @@ export async function paiementRembourseEnEntier(intentId, stripeKey, { horsAlane
     const liste = (await lr.json())?.data || [];
     // Un remboursement annulé ou échoué n'a rien rendu : seuls comptent ceux
     // réussis ou en cours (relecture du 27/12/2026).
-    return { lu: true, rembourse: liste.some(rf => ["succeeded", "pending"].includes(rf?.status) && !etiqueteParAlane(rf)) };
+    return { lu: true, rembourse: liste.some(rf => ["succeeded", "pending"].includes(rf?.status) && !laisseUnePartDue(rf)) };
   } catch (e) {
     console.error(`[versements] paiement ${intentId} illisible :`, e.message, "— versement non bloqué.");
     return { lu: false, rembourse: false };
