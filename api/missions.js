@@ -74,6 +74,7 @@ import { noterPropositions } from "./_propositions.js";
 import { programmerOccurrenceSuivante } from "./_recurrence.js";
 import { ecrireVerifie, resumeErreur } from "./_ecriture.js";
 import { joursAbsents, estAbsent, joursAuQuota, montantsAbsence, refusAbsence, lireJoursAbsents } from "./_absences.js";
+import { remboursementDejaFait } from "./_virement.js";
 import { refusReport, demandeDeReport, champsDuReport, prestationReportee, reportEnAttente, reportEchu, libelleReport, lireReports, premierJour } from "./_report.js";
 import { porteHeuresAjoutees } from "./_modification.js";
 import { joursCouverts, conflitDeCreneau, premierJourEnConflit, filtrePeriode } from "./_creneaux.js";
@@ -668,6 +669,19 @@ export function verdictQuotaParMois({ limite, faits, moisCourant, joursAAccepter
   return null;
 }
 
+/**
+ * Un report fait-il gagner des jours à au moins un mois civil ? Fonction pure.
+ * Le quota se compte par mois : déplacer une prestation à l'intérieur d'un
+ * mois, ou en retirer des jours, ne consomme aucune place.
+ */
+export function reportAjouteDesJours(joursAvant, joursApres) {
+  const parMois = (jours) => (jours || []).reduce((acc, j) => {
+    const m = String(j).slice(0, 7); acc[m] = (acc[m] || 0) + 1; return acc;
+  }, {});
+  const avant = parMois(joursAvant), apres = parMois(joursApres);
+  return Object.keys(apres).some(mois => apres[mois] > (avant[mois] || 0));
+}
+
 // Les jours des prestations déjà ACCEPTÉES (hors `exclure`), jour par jour.
 async function joursEngages(prestataireId, SUPABASE_URL, headers, exclure = null) {
   const er = await fetch(`${SUPABASE_URL}/rest/v1/missions?prestataire_id=eq.${prestataireId}&status=eq.assigned`
@@ -893,10 +907,20 @@ export async function compterAuQuota(prestataireId, jours, supabaseUrl, headers,
     // Récupérer le compteur actuel du prestataire et son plan. La lecture de
     // user_metadata a été retirée : elle ne servait qu'au repli sur le plan
     // qu'elle annonce, désormais sans valeur — un appel de moins à l'API Auth.
+    // Jusqu'à trois essais : l'écriture est conditionnée au compteur lu. Deux
+    // validations simultanées (le client et la validation automatique) lisaient
+    // la même valeur, et la dernière écriture effaçait les jours de l'autre — le
+    // compte gratuit dépassait sa limite (relecture du 30/12/2026).
+    for (let essai = 1; essai <= 3; essai++) {
     const prMonthRes = await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${prestataireId}&select=missions_completed_month,trial_exhausted,plan_abonnement`, { headers });
-    const prMonthData = await prMonthRes.json();
-    const prProfile = Array.isArray(prMonthData) && prMonthData[0];
-    if (prProfile && !prProfile.trial_exhausted) {
+    const prMonthData = await prMonthRes.json().catch(() => null);
+    if (!prMonthRes.ok || !Array.isArray(prMonthData)) {
+      console.error(`[${contexte}] compteur de ${prestataireId} illisible (${prMonthRes.status}) — ${jours} jour(s) NON comptés au quota.`);
+      return;
+    }
+    const prProfile = prMonthData[0];
+    if (!prProfile || prProfile.trial_exhausted) return;
+    {
       const newCount = (prProfile.missions_completed_month || 0) + jours;
       // Le plan vient de `profiles`, jamais de user_metadata. À l'inscription,
       // le prestataire choisit son abonnement d'un simple appui — Premium ou Elite —
@@ -919,11 +943,24 @@ export async function compterAuQuota(prestataireId, jours, supabaseUrl, headers,
         justExhausted = true;
         console.log(`[${contexte}] Prestataire ${prestataireId} a atteint sa limite free (${newCount}/${planLimit}) — trial_exhausted=true`);
       }
-      await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${prestataireId}`, {
+      const lu = prProfile.missions_completed_month;
+      const filtre = lu === null || lu === undefined ? "missions_completed_month=is.null" : `missions_completed_month=eq.${lu}`;
+      const up = await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${prestataireId}&${filtre}&or=(trial_exhausted.is.null,trial_exhausted.eq.false)`, {
         method: "PATCH",
-        headers: { ...headers, "Prefer": "return=minimal" },
+        headers: { ...headers, "Prefer": "return=representation" },
         body: JSON.stringify(patchBody),
-      }).catch(e => console.error(`[${contexte}] prestataire missions_completed_month update error :`, e.message));
+      }).catch(e => { console.error(`[${contexte}] compteur de ${prestataireId} non écrit :`, e.message); return null; });
+      const ecrites = up?.ok ? await up.json().catch(() => null) : null;
+      if (!up || !up.ok || !Array.isArray(ecrites)) {
+        console.error(`[${contexte}] compteur de ${prestataireId} refusé (${up?.status}) — ${jours} jour(s) NON comptés au quota.`);
+        return;
+      }
+      if (ecrites.length === 0) {
+        // Le compteur a changé entre la lecture et l'écriture : on relit.
+        if (essai < 3) continue;
+        console.error(`[${contexte}] compteur de ${prestataireId} modifié trois fois de suite — ${jours} jour(s) NON comptés au quota.`);
+        return;
+      }
       // Notifier le prestataire qu'il a épuisé son quota gratuit
       if (justExhausted) {
         await notifier({
@@ -933,6 +970,8 @@ export async function compterAuQuota(prestataireId, jours, supabaseUrl, headers,
             body: `Vous avez atteint votre limite de ${planLimit} jour${planLimit > 1 ? "s" : ""} de prestation gratuit${planLimit > 1 ? "s" : ""} ce mois-ci. Passez Premium pour continuer à accepter des prestations.`,
           }, supabaseUrl, headers).catch(e => console.error(`[${contexte}] avis de quota épuisé non envoyé :`, e?.message));
       }
+      return;
+    }
     }
   } catch (e) {
     console.error(`[${contexte}] prestataire quota non compté :`, e.message);
@@ -2494,7 +2533,7 @@ export default async function handler(req, res) {
       let rpcRes = !ficheCashbackLue ? { ok: false, status: "fiche illisible" } : await fetch(`${SUPABASE_URL}/rest/v1/rpc/increment_cashback`, {
         method: "POST",
         headers: { ...headers, "Prefer": "return=representation" },
-        body: JSON.stringify({ p_user_id: client_id, p_delta: cashbackEarned, p_missions: missionDayCount }),
+        body: JSON.stringify({ p_user_id: client_id, p_delta: cashbackEarned, p_missions: joursFaitsValides }),
       }).catch(e => ({ ok: false, status: `réseau : ${e.message}` }));
       // Nouvel essai sur un 503 seulement (service indisponible : rien n'a été
       // exécuté). Un 504 ou une coupure arrive souvent APRÈS l'exécution : la
@@ -2505,7 +2544,7 @@ export default async function handler(req, res) {
         rpcRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/increment_cashback`, {
           method: "POST",
           headers: { ...headers, "Prefer": "return=representation" },
-          body: JSON.stringify({ p_user_id: client_id, p_delta: cashbackEarned, p_missions: missionDayCount }),
+          body: JSON.stringify({ p_user_id: client_id, p_delta: cashbackEarned, p_missions: joursFaitsValides }),
         }).catch(e => ({ ok: false, status: `réseau : ${e.message}` }));
       }
       // Issue inconnue : le crédit a pu passer (504, coupure).
@@ -4849,8 +4888,15 @@ export default async function handler(req, res) {
         if (conflit) return res.status(409).json({ error: "Vous avez déjà une prestation sur ce créneau : refusez le report, ou libérez-vous d'abord." });
         // Le quota se compte par mois civil : reporter dans un autre mois peut
         // le dépasser — le même refus qu'à l'acceptation (relecture du 25/12/2026).
-        const quota = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers, mission_id, joursCouverts(prestationReportee(m, r)));
-        if (quota) return res.status(403).json(quota);
+        // Seulement si un mois y GAGNE des jours : un report dans le même mois,
+        // ou qui en retire, ne demande aucune place de plus — il était refusé à
+        // un compte gratuit dont le quota s'était rempli depuis (relecture du
+        // 30/12/2026).
+        const joursReportes = joursCouverts(prestationReportee(m, r));
+        if (reportAjouteDesJours(joursCouverts(m), joursReportes)) {
+          const quota = await quotaMensuelAtteint(caller.id, SUPABASE_URL, headers, mission_id, joursReportes);
+          if (quota) return res.status(403).json(quota);
+        }
       }
       const w = await fetch(`${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&status=eq.assigned&started_at=is.null&report_demande=not.is.null`, {
         method: "PATCH", headers: { ...headers, "Prefer": "return=representation" },
@@ -5309,7 +5355,11 @@ export default async function handler(req, res) {
           // qu'il n'a prélevé — ce qui laisserait la prestation annulée et le
           // client sans son remboursement.
           const refundCents = await plafonnerRemboursement(Math.round(refundAmount * 100), mission, SUPABASE_URL, headers);
-          const rfRes = await fetch("https://api.stripe.com/v1/refunds", {
+          const operationArret = `arret-${mission_id}-${aujourdHui}`;
+          // Plus rien de remboursable sur la carte (remboursements antérieurs,
+          // part réglée en cashback) : Stripe refuse un montant nul, et l'arrêt
+          // était refusé à chaque essai (relecture du 30/12/2026).
+          const rfRes = !(refundCents > 0) ? null : await fetch("https://api.stripe.com/v1/refunds", {
             method: "POST",
             headers: {
               "Authorization": `Bearer ${STRIPE_SECRET_KEY_CANCEL}`,
@@ -5324,7 +5374,7 @@ export default async function handler(req, res) {
               payment_intent: mission.stripe_payment_intent,
               amount: String(refundCents),
               reason: "requested_by_customer",
-              "metadata[alane_operation]": `arret-${mission_id}-${aujourdHui}`,
+              "metadata[alane_operation]": operationArret,
               "metadata[mission]": mission_id,
               // Les frais rendus (arrêt par le prestataire) sont déjà retirés de
               // `montant_total` : le litige ne doit pas les déduire une seconde
@@ -5332,8 +5382,17 @@ export default async function handler(req, res) {
               ...(fraisRendus > 0 ? { "metadata[alane_frais_rendus]": String(Math.min(refundCents ?? Math.round(refundAmount * 100), Math.round(fraisRendus * 100))) } : {}),
             }).toString(),
           });
-          const rfData = await rfRes.json();
-          if (rfData?.id) {
+          let rfData = rfRes ? await rfRes.json() : null;
+          // Second essai après une réponse perdue : le plafond a baissé du
+          // remboursement déjà fait, le montant diffère et Stripe refuse la même
+          // clé. Le remboursement du jour existe déjà : on le reprend.
+          if (rfRes && !rfData?.id && rfData?.error?.type === "idempotency_error") {
+            const existant = await remboursementDejaFait(mission.stripe_payment_intent, operationArret, STRIPE_SECRET_KEY_CANCEL);
+            if (existant) rfData = { id: existant };
+          }
+          if (!rfRes) {
+            console.warn(`[cancel_in_progress] ${mission_id} : rien de remboursable sur la carte (${refundAmount} € dus) — arrêt sans remboursement Stripe.`);
+          } else if (rfData?.id) {
             stripeRefundId = rfData.id;
             console.log("[cancel_in_progress] Stripe partial refund ok:", rfData.id, "amount:", refundCents);
           } else {

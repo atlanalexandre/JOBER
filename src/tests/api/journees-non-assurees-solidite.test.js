@@ -51,7 +51,8 @@ describe("litige après une journée non assurée : les frais ne sont pas retir�
 
 describe("palier de cashback : mêmes jours quel que soit le chemin de clôture", () => {
   it("validation automatique et validation forcée excluent les journées non assurées", () => {
-    expect(lire("cron-reset-monthly.js")).toMatch(/commandes_mois \|\| 0\)\s*\+ joursAuQuota\(/);
-    expect(lire("bo-action.js")).toMatch(/commandes_mois\|\|0\)\+joursAuQuota\(/);
+    // Le nombre est calculé à part depuis le 30/12/2026, pour servir aussi aux commandes du mois.
+    expect(lire("cron-reset-monthly.js")).toMatch(/const joursAssures = joursAuQuota\([\s\S]{0,200}commandes_mois \|\| 0\) \+ joursAssures/);
+    expect(lire("bo-action.js")).toMatch(/const joursAssures = joursAuQuota\([\s\S]{0,200}commandes_mois\|\|0\)\+joursAssures/);
   });
 });

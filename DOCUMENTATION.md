@@ -733,7 +733,10 @@ punirait le client, qui n'y est pour rien.
 réservations à venir non démarrées (`client_id`, statuts `open` à `needs_replacement`) —
 remboursées en entier, annulées, et le **prestataire** prévenu (« Prestation annulée par ALANE »,
 sans le motif). Elles restaient prévues jusque-là : un prestataire pouvait travailler pour un
-compte suspendu pour fraude.
+compte suspendu pour fraude. Une réservation **sans paiement rattaché** voit d'abord ses paiements
+relus chez Stripe (`paiementsAboutisDe()`) : un paiement abouti mais pas encore rattaché, ou une
+lecture impossible, la laisse en place avec un message à l'administrateur — annulée, elle sortait
+de tout ce qui relit les paiements orphelins, et l'argent restait encaissé (relecture du 30/12/2026).
 
 **La suspension conservatoire du back-office, elle, les annule** (`suspend`, décision
 d'Alexandre du 30/09/2026). Ce n'est pas la même mesure : `status = 'suspended'` **empêche
@@ -906,7 +909,10 @@ Les deux étaient une seule colonne. Un compte exerçant les deux rôles voyait 
 client gonflé par ses propres prestations — un compte à zéro commande affichait « Palier 🥈
 Silver ». Dans l'autre sens, une commande consommait son quota de prestataire. Le traitement
 mensuel remet **les deux** à zéro ; la fonction `increment_cashback()` vise `commandes_mois`.
-Ni l'une ni l'autre n'est modifiable depuis le navigateur.
+Ni l'une ni l'autre n'est modifiable depuis le navigateur. Seules les journées **assurées**
+s'ajoutent à `commandes_mois` (`joursAuQuota()`), sur les trois chemins de validation, comme pour
+le palier de la prestation elle-même : la journée non assurée relevait jusqu'au 30/12/2026 les
+paliers des commandes suivantes.
 
 **Fiche du client illisible à la validation** (21/11/2026) : le palier se lit dans
 `commandes_mois`. Illisible, il était calculé comme pour un premier achat du mois — un cashback
@@ -980,7 +986,12 @@ PROMISE que rien n'a encore consommée — un panier abandonné ne doit rien co�
 Et le débit vérifie ce que la carte a **réellement** payé (`payePleinTarif()`, relecture du
 23/10/2026) : un paiement au plein tarif — deux paiements préparés, case décochée puis cochée,
 le premier confirmé — ne prend rien sur le solde et remet `cashback_applique` à 0, qui plafonne
-les remboursements.
+les remboursements. **L'inverse** (relecture du 30/12/2026) : case cochée puis décochée, et le
+premier paiement, réduit, confirmé — la seconde préparation avait remis `cashback_applique` à 0,
+si bien que rien n'était débité : le client payait moins et gardait son cashback, à chaque
+réservation. Le webhook appelle désormais `alignerReductionSurPaiement()` (`api/_cashback.js`)
+avant le débit : un paiement plus bas que ce qu'autorise la réduction inscrite la fait réécrire à
+la réduction réellement accordée (`reductionReelle()` = prix plein − montant reçu), puis débiter.
 
 `cashback_gagne` (numeric, 0 par défaut, migration `2026-12-24_missions_cashback_gagne.sql`) retient
 le cashback **crédité** au client à la validation de la prestation (`complete`, validation
@@ -1276,7 +1287,9 @@ l'appelant, ne l'est pas une seconde fois (26/12/2026). Une série du 28/12 au 0
 ajoutait ses sept jours à janvier, et une prestation que la règle d'acceptation annonçait possible
 était refusée.
 
-- Le compteur `missions_completed_month` est incrémenté par `compterAuQuota()` (`api/missions.js`) à la
+- Le compteur `missions_completed_month` est écrit **sous condition de la valeur lue** (trois essais :
+  deux validations simultanées s'effaçaient l'une l'autre, relecture du 30/12/2026), et un refus est
+  journalisé. Il est incrémenté par `compterAuQuota()` (`api/missions.js`) à la
   validation par le client **et**, depuis le 14/10/2026, à la validation automatique — qui ne
   comptait rien : la place se libérait. Depuis le 15/10/2026 (`e2e/96`,
   `src/tests/api/quota-clotures.test.js`), par toutes les clôtures qui paient le prestataire :
@@ -3317,6 +3330,14 @@ Un refus l'inscrit dans `heures_perdues` ; un retard non arbitré est déduit un
 `montantsDeCloture()` (`ajustementRetard.unJour`, rien n'est réécrit) ; `valeurHeuresRetirees()`
 compte une journée. Les durées s'écrivent « 7 h 40 » (`dureeTexte()`, `api/_temps.js`).
 
+**Interruption en cours, rien de remboursable sur la carte** (relecture du 30/12/2026) : le
+remboursement est plafonné à ce que la carte peut encore rendre ; à zéro (remboursements
+antérieurs, part réglée en cashback), Stripe refusait le montant nul et l'arrêt était refusé à
+chaque essai. Il passe désormais sans appel à Stripe, et l'e-mail interne signale le montant non
+remboursé. Au second essai d'un arrêt dont la réponse s'est perdue, le plafond a baissé et Stripe
+refuse la même clé avec un autre montant : le remboursement du jour (`arret-…`) est alors retrouvé
+(`remboursementDejaFait()`, `api/_virement.js`) au lieu d'être annoncé en échec.
+
 **Tout ce qui suit un refus lit `actual_hours`** (relecture du 14/10/2026, `e2e/78`). Deux actions
 partaient encore de `hours` : l'**interruption en cours** (`cancel_in_progress`) rendait au client,
 une seconde fois, l'heure déjà remboursée — 8 h réservées, une heure de retard refusée, arrêt au bout
@@ -4988,7 +5009,9 @@ Avant, changer de date imposait d'annuler — frais de service perdus — puis d
   `{ date, heure_debut, demande_le, echeance }` est écrit sous condition (aucune autre demande,
   aucun report déjà fait). Le prestataire est prévenu. Échéance : 24 h.
 - **Réponse** (`repondre_report`, prestataire seulement) : « accepter » revérifie le créneau et le
-  quota du mois où tombent les nouveaux jours (relecture du 25/12/2026), puis
+  quota du mois où tombent les nouveaux jours (relecture du 25/12/2026) — seulement si un mois
+  y **gagne** des jours (`reportAjouteDesJours()`, 30/12/2026 : un report dans le même mois était
+  refusé à un compte gratuit dont le quota s'était rempli depuis), puis
   écrit date, heure, période décalée (`periodeDecalee`), `reports_faits + 1` ; « refuser » efface la
   demande. Le client est prévenu dans les deux cas.
 - **Sans réponse** : la tâche planifiée (`expirerReports`, toutes les 2 h) efface la demande échue — d'une prestation encore prévue seulement (`status=assigned`) — et
@@ -5579,7 +5602,11 @@ enregistré » au back-office), avec une alerte dans le journal. Un remboursemen
 dans le tableau de bord Stripe ne prévenait personne, et le prestataire était payé sur de
 l'argent déjà rendu au client. Un remboursement **partiel** ne bloque rien (décalage, journée
 non assurée : déjà comptés dans le montant) ; un paiement illisible non plus. Levé au
-back-office, le versement est revérifié au passage suivant. Sur une réservation réglée en partie
+back-office, le versement **part** au passage suivant : la retenue est journalisée
+(`bo_logs`, `retenue_paiement_rembourse`) et une levée (`lever_retenue`) postérieure vaut décision
+de l'administrateur (`retenueLeveeApresControle()`, `cron-reset-monthly.js`). Jusqu'au 30/12/2026,
+le même remboursement était retrouvé et le versement retenu de nouveau, sans fin — le
+prestataire, prévenu d'un virement, n'était jamais payé. Sur une réservation réglée en partie
 en cashback (`cashback_applique > 0`), la carte n'a porté qu'une part du prix : un remboursement
 légitime plafonné à ce qu'elle a payé peut la vider alors qu'une part reste due (relecture du
 25/12/2026). Seul y échappe alors un remboursement d'ALANE **qui laisse une

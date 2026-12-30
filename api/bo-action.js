@@ -38,6 +38,7 @@ import { valeurHeuresRetirees, rembourserHeuresRetirees } from "./_decalage.js";
 import { etatDossier, aUnSiret, destinatairesRelanceSiret, emailRelanceSiret } from "./_vagues.js";
 import { avoirApresRemboursement } from "./_avoirs.js";
 import { noterCashbackGagne, reprendreCashbackGagne } from "./_reprise_cashback.js";
+import { paiementsAboutisDe } from "./_paiement.js";
 
 // BO_SESSION_SECRET optionnel : dérivé de SUPABASE_SERVICE_ROLE_KEY si absent
 function getBoSecret() {
@@ -1205,6 +1206,25 @@ ${cvIncomplet ? `
           if (m.stripe_payment_intent && !/^pi_/.test(String(m.stripe_payment_intent))) {
             echecs.push({ id: m.id, message: `Réservation ${m.id.slice(0, 8)} réglée par l'ancien portefeuille : à rembourser et annuler à la main.` });
             continue;
+          }
+          if (!m.stripe_payment_intent) {
+            // Un paiement peut avoir abouti sans encore être rattaché (application
+            // fermée avant l'affectation). Annulée ainsi, la réservation sortait de
+            // tout ce qui relit les paiements orphelins, et l'argent restait
+            // encaissé (relecture du 30/12/2026). Dans le doute, on n'annule pas.
+            const cleSuspension = (process.env.STRIPE_SECRET_KEY || "").replace(/\s/g, "");
+            let orphelins = null;
+            try {
+              orphelins = cleSuspension ? await paiementsAboutisDe(m.id, cleSuspension) : null;
+            } catch (e) {
+              console.error(`[suspend] paiements de la réservation ${m.id} illisibles :`, e.message);
+            }
+            if (!orphelins || orphelins.aRendre.length || orphelins.enCours.length) {
+              echecs.push({ id: m.id, message: orphelins
+                ? `Réservation ${m.id.slice(0, 8)} : un paiement non rattaché existe — à rembourser chez Stripe puis annuler à la main.`
+                : `Réservation ${m.id.slice(0, 8)} : paiements illisibles — vérifier chez Stripe avant de l'annuler à la main.` });
+              continue;
+            }
           }
           if (/^pi_/.test(String(m.stripe_payment_intent || ""))) {
             const rb = await rembourserDepuisLeBO(m, "bo-action/suspend-client");
@@ -3251,11 +3271,13 @@ ${cvIncomplet ? `
       // Commandes du CLIENT, pas le quota prestataire ; une prestation de cinq
       // jours en compte cinq, comme à la validation par le client.
       // Journées non assurées hors palier, comme `complete` (relecture du 24/12/2026).
-      const mCount = (prof?.commandes_mois||0)+joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "bo/palier") }, jours);
+      // Le même nombre s'ajoute aux commandes du mois (relecture du 30/12/2026).
+      const joursAssures = joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "bo/palier") }, jours);
+      const mCount = (prof?.commandes_mois||0)+joursAssures;
       const rate = tauxDuPalier(CASHBACK_TIERS, mCount);
       const cashback = Math.round(partPrestataire*rate*100)/100;
       let erreurCashback = null;
-      const cashbackRes = !ficheLue ? null : await fetch(`${SUPABASE_URL}/rest/v1/rpc/increment_cashback`, { method:"POST", headers:{...headers,"Prefer":"return=representation"}, body: JSON.stringify({ p_user_id:m.client_id, p_delta:cashback, p_missions:jours }) }).catch(e => { erreurCashback = e.message; return null; });
+      const cashbackRes = !ficheLue ? null : await fetch(`${SUPABASE_URL}/rest/v1/rpc/increment_cashback`, { method:"POST", headers:{...headers,"Prefer":"return=representation"}, body: JSON.stringify({ p_user_id:m.client_id, p_delta:cashback, p_missions:joursAssures }) }).catch(e => { erreurCashback = e.message; return null; });
       // Non crédité : le client ne doit pas lire « Cashback +X € » (relecture du
       // 18/11/2026) — la notification et la réponse le taisent, le journal le dit.
       const cashbackCredite = Boolean(cashbackRes?.ok);

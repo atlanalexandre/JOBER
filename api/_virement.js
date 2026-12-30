@@ -150,3 +150,28 @@ export async function paiementRembourseEnEntier(intentId, stripeKey, { horsAlane
     return { lu: false, rembourse: false };
   }
 }
+
+/**
+ * Identifiant d'un remboursement réussi ou en cours déjà fait sur ce paiement
+ * pour cette opération (`metadata[alane_operation]`), ou null. Sert au second
+ * essai d'une opération dont la réponse s'est perdue : le montant recalculé
+ * diffère, Stripe refuse la même clé d'idempotence, et le remboursement fait
+ * passait pour un échec (relecture du 30/12/2026).
+ */
+export async function remboursementDejaFait(intentId, operation, stripeKey) {
+  if (!intentId || !String(intentId).startsWith("pi_") || !operation || !stripeKey) return null;
+  try {
+    const r = await fetch(`https://api.stripe.com/v1/refunds?payment_intent=${encodeURIComponent(intentId)}&limit=100`,
+      { headers: { "Authorization": `Bearer ${stripeKey}` } });
+    if (!r.ok) {
+      console.error(`[remboursement] remboursements de ${intentId} illisibles (${r.status}).`);
+      return null;
+    }
+    const liste = (await r.json())?.data || [];
+    const trouve = liste.find(rf => ["succeeded", "pending"].includes(rf?.status) && rf?.metadata?.alane_operation === operation);
+    return trouve?.id || null;
+  } catch (e) {
+    console.error(`[remboursement] remboursements de ${intentId} illisibles :`, e.message);
+    return null;
+  }
+}
