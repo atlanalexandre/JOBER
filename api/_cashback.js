@@ -292,6 +292,46 @@ async function payePleinTarif(mission) {
   }
 }
 
+/**
+ * Réduction réellement accordée par un paiement plus bas que ce qu'autorise la
+ * réduction inscrite — ou null s'il n'y a pas d'écart. Fonction pure.
+ *
+ * Deux paiements préparés — case cochée, puis décochée — et le client confirmait
+ * le PREMIER, réduit : la seconde préparation avait remis `cashback_applique` à
+ * 0, si bien que rien n'était pris sur le solde. Il payait moins ET gardait son
+ * cashback, à chaque réservation (relecture du 30/12/2026). C'est le pendant de
+ * `payePleinTarif`.
+ */
+export function reductionReelle(mission, recuCentimes) {
+  const recu = Number(recuCentimes);
+  if (!Number.isFinite(recu) || recu <= 0) return null;
+  const { min, max } = bornesMontant(mission);
+  if (!(max > 0) || recu >= min - 1) return null;
+  return Math.round(max - recu) / 100;
+}
+
+/**
+ * Aligne la réduction inscrite sur ce que le paiement a réellement déduit, AVANT
+ * le débit : c'est elle que débite `debiter_cashback_mission` et qui borne les
+ * remboursements. Ne lève jamais ; rend la prestation à jour.
+ */
+export async function alignerReductionSurPaiement(mission, recuCentimes, supabaseUrl, headers) {
+  const reelle = reductionReelle(mission, recuCentimes);
+  if (reelle === null || mission?.cashback_debite) return mission;
+  const r = await fetch(
+    `${supabaseUrl}/rest/v1/missions?id=eq.${mission.id}&or=(cashback_debite.is.null,cashback_debite.eq.false)`,
+    { method: "PATCH", headers: { ...headers, "Prefer": "return=minimal" }, body: JSON.stringify({ cashback_applique: reelle }) }
+  ).catch(e => { console.error(`[cashback] réduction réelle non inscrite sur ${mission.id} :`, e.message); return null; });
+  if (!r || !r.ok) {
+    console.error(`[cashback] réduction réelle de ${reelle.toFixed(2)} € NON inscrite sur ${mission.id} (${r?.status}) — `
+      + "le paiement a déduit plus que la réduction enregistrée : cashback à débiter à la main.");
+    return mission;
+  }
+  console.error(`[cashback] ${mission.id} : paiement réduit de ${reelle.toFixed(2)} € alors que `
+    + `${Number(mission.cashback_applique || 0).toFixed(2)} € étaient inscrits — réduction réalignée avant débit.`);
+  return { ...mission, cashback_applique: reelle };
+}
+
 export async function debiterCashback(missionBrute, supabaseUrl, headers) {
   const mission = await completerCashback(missionBrute, supabaseUrl, headers);
   const prevu = Number(mission?.cashback_applique || 0);

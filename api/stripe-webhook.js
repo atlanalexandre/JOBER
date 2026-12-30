@@ -2,7 +2,7 @@ import { PARRAINAGE_FILLEULS } from "./_invitation_regles.js";
 import { prixMensuelCentimes } from "./_invitation.js";
 import { notifier } from "./_push.js";
 import { resendBody, euros, sendEmail, esc } from "./_email.js";
-import { debiterCashback } from "./_cashback.js";
+import { debiterCashback, alignerReductionSurPaiement } from "./_cashback.js";
 import { rafraichirStatutCompte } from "./_connect.js";
 export const config = { api: { bodyParser: false } };
 
@@ -538,7 +538,12 @@ export default async function handler(req, res) {
       // drapeau `cashback_debite` rend le second sans effet, quel que soit
       // l'ordre d'arrivée. Un échec ne bloque jamais le webhook : Stripe
       // retenterait tout l'événement pour un avantage commercial.
-      await debiterCashback(patchedRows[0], SUPABASE_URL, headers);
+      // Un paiement plus réduit que la réduction inscrite (préparé avant que la
+      // case soit décochée) fait d'abord réaligner celle-ci : sans quoi rien
+      // n'était débité (relecture du 30/12/2026).
+      const aDebiter = await alignerReductionSurPaiement(patchedRows[0],
+        intent.amount_received ?? intent.amount, SUPABASE_URL, headers);
+      await debiterCashback(aDebiter, SUPABASE_URL, headers);
 
       // Prestataire écarté : le client doit savoir que sa prestation est payée
       // mais qu'on lui cherche quelqu'un d'autre. Sans ce message, il attend un

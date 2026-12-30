@@ -1043,7 +1043,14 @@ export default async function handler(req, res) {
               // étiqueté par ALANE retient alors le versement (26/12/2026).
               const repris = await paiementRembourseEnEntier(m.stripe_payment_intent, STRIPE_SK_V,
                 { horsAlaneSeulement: Number(m.cashback_applique) > 0 });
-              if (repris.rembourse) {
+              // Retenue levée au back-office APRÈS ce contrôle : l'administrateur a
+              // tranché, le versement part. Sans cela, le passage suivant
+              // retrouvait le même remboursement et retenait de nouveau, sans fin —
+              // le prestataire, prévenu d'un virement, n'était jamais payé
+              // (relecture du 30/12/2026).
+              if (repris.rembourse && await retenueLeveeApresControle(m.id, SUPABASE_URL, headers)) {
+                console.error(`[versements] ${m.id} : paiement remboursé en entier, mais retenue levée au back-office — versement maintenu.`);
+              } else if (repris.rembourse) {
                 const retenu = await ecrireVerifie(`${SUPABASE_URL}/rest/v1/missions?id=eq.${m.id}&payout_status=eq.processing`,
                   // Sans motif : la liste des motifs de l'art. 7.4 (contrainte de la base)
                   // ne prévoit pas ce cas — ce n'est pas une retenue sur l'argent du
@@ -1056,6 +1063,12 @@ export default async function handler(req, res) {
                 // contrôle rejouera au passage suivant.
                 if (!retenu) await ecrireVerifie(`${SUPABASE_URL}/rest/v1/missions?id=eq.${m.id}&payout_status=eq.processing`,
                   { payout_status: "pending" }, headers, `versements/retour en attente ${m.id}`);
+                if (retenu) {
+                  await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method: "POST", headers: { ...headers, "Prefer": "return=minimal" },
+                    body: JSON.stringify({ action: "retenue_paiement_rembourse", target_id: m.id }) })
+                    .then(r => { if (!r.ok) console.error(`[versements] retenue de ${m.id} non journalisée (${r.status}) — une levée au back-office sera de nouveau retenue.`); })
+                    .catch(e => console.error(`[versements] retenue de ${m.id} non journalisée :`, e.message));
+                }
                 console.error(`[versements] ⚠️ ${m.id} NON VERSÉ : le paiement ${m.stripe_payment_intent} a été intégralement remboursé `
                   + `hors d'ALANE. Versement ${retenu ? "retenu" : "remis en attente"} — à trancher dans le back-office.`);
                 continue;
@@ -2641,8 +2654,10 @@ ${(() => {
               const profile = ficheCashbackLue ? cpData[0] : {};
               // Les journées non assurées ne comptent pas au palier, comme à la
               // validation par le client (`complete`) — relecture du 24/12/2026.
-              const missionsThisMonth = (profile.commandes_mois || 0)
-                + joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "cron/palier") }, jours);
+              // Ce même nombre est ajouté aux commandes du mois : la journée non
+              // assurée ne relevait pas non plus les paliers suivants (30/12/2026).
+              const joursAssures = joursAuQuota({ jours_absents: await lireJoursAbsents(m.id, SUPABASE_URL, headers, "cron/palier") }, jours);
+              const missionsThisMonth = (profile.commandes_mois || 0) + joursAssures;
               const rate = tauxDuPalier(CASHBACK_TIERS, missionsThisMonth);
               const cashbackEarned = ficheCashbackLue ? Math.round(partPrestataire * rate * 100) / 100 : 0;
               if (!ficheCashbackLue) console.error(`[cron/auto-validation] fiche du client de ${m.id} illisible : cashback et ${jours} commande(s) NON enregistrés — palier inconnu, à recalculer et créditer à la main.`);
@@ -2700,7 +2715,7 @@ ${(() => {
               const cashbackCredite = !(ficheCashbackLue && cashbackEarned > 0) ? false
                 : await fetch(`${SUPABASE_URL}/rest/v1/rpc/increment_cashback`, {
                   method: "POST", headers: { ...headers, "Prefer": "return=representation" },
-                  body: JSON.stringify({ p_user_id: m.client_id, p_delta: cashbackEarned, p_missions: jours }),
+                  body: JSON.stringify({ p_user_id: m.client_id, p_delta: cashbackEarned, p_missions: joursAssures }),
                 }).then(async r => {
                   if (!r.ok) console.error(`[cron/auto-validation] cashback de ${cashbackEarned} € NON crédité au client de ${m.id} (${r.status}) :`,
                     (await r.text().catch(() => "")).slice(0, 200), "— à créditer à la main.");
@@ -2710,7 +2725,7 @@ ${(() => {
               if (ficheCashbackLue && !(cashbackEarned > 0)) {
                 await fetch(`${SUPABASE_URL}/rest/v1/rpc/increment_cashback`, {
                   method: "POST", headers: { ...headers, "Prefer": "return=representation" },
-                  body: JSON.stringify({ p_user_id: m.client_id, p_delta: 0, p_missions: jours }),
+                  body: JSON.stringify({ p_user_id: m.client_id, p_delta: 0, p_missions: joursAssures }),
                 }).then(r => { if (!r.ok) console.error(`[cron/auto-validation] ${jours} commande(s) NON comptées pour le client de ${m.id} (${r.status}).`); })
                   .catch(e => console.error(`[cron/auto-validation] commandes non comptées pour ${m.id} :`, e.message));
               }
@@ -2980,5 +2995,28 @@ ${(() => {
   } catch (e) {
     console.error("cron-reset-monthly:", e);
     return res.status(500).json({ error: "Erreur serveur" });
+  }
+}
+
+/**
+ * La dernière retenue « paiement remboursé » de cette prestation a-t-elle été
+ * levée au back-office ? Lecture impossible : false (on retient, par prudence).
+ */
+export async function retenueLeveeApresControle(missionId, supabaseUrl, headers) {
+  try {
+    const r = await fetch(`${supabaseUrl}/rest/v1/bo_logs?target_id=eq.${missionId}`
+      + "&action=in.(retenue_paiement_rembourse,lever_retenue)&select=action,created_at&order=created_at.desc&limit=50", { headers });
+    const l = await r.json().catch(() => null);
+    if (!r.ok || !Array.isArray(l)) {
+      console.error(`[versements] journal des retenues de ${missionId} illisible (${r.status}) — retenue maintenue.`);
+      return false;
+    }
+    // La levée doit SUIVRE une retenue pour ce motif : une levée plus ancienne,
+    // d'une retenue d'une autre nature, ne vaut pas accord sur un paiement
+    // remboursé depuis.
+    return l[0]?.action === "lever_retenue" && l.some(x => x.action === "retenue_paiement_rembourse");
+  } catch (e) {
+    console.error(`[versements] journal des retenues de ${missionId} illisible :`, e.message, "— retenue maintenue.");
+    return false;
   }
 }

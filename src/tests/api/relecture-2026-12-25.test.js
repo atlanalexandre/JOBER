@@ -35,14 +35,17 @@ describe("arrêt par le prestataire", () => {
   });
   it("son remboursement porte les frais rendus, que le litige ne doit pas déduire deux fois", () => {
     expect(bloc).toContain('"metadata[alane_frais_rendus]"');
-    expect(bloc).toContain('"metadata[alane_operation]": `arret-${mission_id}-${aujourdHui}`');
+    expect(bloc).toContain("const operationArret = `arret-${mission_id}-${aujourdHui}`");
+    expect(bloc).toContain('"metadata[alane_operation]": operationArret');
   });
 });
 
 describe("report de date", () => {
   it("l'acceptation vérifie le quota du mois d'arrivée", () => {
     const bloc = missions.slice(missions.indexOf('action === "repondre_report"'));
-    expect(bloc).toContain("quotaMensuelAtteint(caller.id, SUPABASE_URL, headers, mission_id, joursCouverts(prestationReportee(m, r)))");
+    // Depuis le 30/12/2026 : seulement si un mois gagne des jours.
+    expect(bloc).toContain("const joursReportes = joursCouverts(prestationReportee(m, r))");
+    expect(bloc).toContain("quotaMensuelAtteint(caller.id, SUPABASE_URL, headers, mission_id, joursReportes)");
   });
   it("une demande échue sur une prestation annulée ne prévient pas le client", () => {
     expect(lire("_report.js")).toContain("missions?report_demande=not.is.null&status=eq.assigned`");
