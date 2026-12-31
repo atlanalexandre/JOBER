@@ -38,7 +38,7 @@ import { valeurHeuresRetirees, rembourserHeuresRetirees } from "./_decalage.js";
 import { etatDossier, aUnSiret, destinatairesRelanceSiret, emailRelanceSiret } from "./_vagues.js";
 import { avoirApresRemboursement } from "./_avoirs.js";
 import { noterCashbackGagne, reprendreCashbackGagne } from "./_reprise_cashback.js";
-import { paiementsAboutisDe } from "./_paiement.js";
+import { paiementsAboutisDe, paiementDejaAbouti } from "./_paiement.js";
 
 // BO_SESSION_SECRET optionnel : dérivé de SUPABASE_SERVICE_ROLE_KEY si absent
 function getBoSecret() {
@@ -1201,6 +1201,7 @@ ${cvIncomplet ? `
         console.error(`[suspend] réservations du client ${profileId} illisibles (${rc.status}) — rien n'a été annulé`);
         echecs.push({ id: null, message: "Réservations du client illisibles : vérifiez-les à la main." });
       } else {
+        let clientStripeSuspendu; // lu une fois, à la première réservation sans paiement
         for (const m of reservations) {
           if (m.started_at) { enCoursDemarrees.push(m.id); continue; }
           if (m.stripe_payment_intent && !/^pi_/.test(String(m.stripe_payment_intent))) {
@@ -1216,7 +1217,23 @@ ${cvIncomplet ? `
             let orphelins = null;
             try {
               orphelins = cleSuspension ? await paiementsAboutisDe(m.id, cleSuspension) : null;
+              // La recherche de Stripe peut avoir une minute de retard : un
+              // paiement abouti juste avant la suspension n'y figurait pas. La
+              // liste des paiements du client, elle, est à jour (31/12/2026).
+              if (orphelins && !orphelins.aRendre.length && !orphelins.enCours.length) {
+                if (clientStripeSuspendu === undefined) {
+                  const cs = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${profileId}&select=stripe_customer_id`, { headers });
+                  const csd = await cs.json().catch(() => null);
+                  if (!cs.ok || !Array.isArray(csd)) throw new Error(`fiche Stripe du client illisible (${cs.status})`);
+                  clientStripeSuspendu = csd[0]?.stripe_customer_id || null;
+                }
+                if (clientStripeSuspendu) {
+                  const abouti = await paiementDejaAbouti({ missionId: m.id, clientId: profileId, customerId: clientStripeSuspendu, cle: cleSuspension });
+                  if (abouti) orphelins = { ...orphelins, aRendre: [abouti] };
+                }
+              }
             } catch (e) {
+              orphelins = null;
               console.error(`[suspend] paiements de la réservation ${m.id} illisibles :`, e.message);
             }
             if (!orphelins || orphelins.aRendre.length || orphelins.enCours.length) {
@@ -3022,6 +3039,17 @@ ${cvIncomplet ? `
     if (action === "lever_retenue") {
       const { mission_id } = body;
       if (!mission_id || !isUuidId(mission_id)) return res.status(400).json({ error: "mission_id invalide" });
+      // La levée est journalisée AVANT d'être appliquée, et son écriture vérifiée :
+      // c'est ce journal qui empêche le traitement des versements de retenir de
+      // nouveau un paiement remboursé (`retenueLeveeApresControle`). Perdue, la
+      // levée était défaite au passage suivant alors que le prestataire était
+      // prévenu d'un virement (relecture du 31/12/2026).
+      const journal = await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method: "POST", headers: { ...headers, "Prefer": "return=minimal" },
+        body: JSON.stringify({ action: "lever_retenue", target_id: mission_id }) }).catch(e => { console.error("[bo-action/lever_retenue] journal non écrit :", e?.message); return null; });
+      if (!journal || !journal.ok) {
+        console.error(`[bo-action/lever_retenue] journal refusé (${journal?.status}) pour ${mission_id} — retenue NON levée.`);
+        return res.status(503).json({ error: "La levée n'a pas pu être enregistrée : la retenue est maintenue. Réessayez." });
+      }
       const patch = await fetch(
         `${SUPABASE_URL}/rest/v1/missions?id=eq.${mission_id}&payout_status=eq.held`,
         { method: "PATCH", headers: { ...headers, "Prefer": "return=representation" },
@@ -3037,8 +3065,6 @@ ${cvIncomplet ? `
             title: "Retenue levée ✅",
             body: "La retenue sur votre versement a été levée. Le virement est de nouveau programmé et partira au prochain traitement."}, SUPABASE_URL, headers).catch(e => console.error("[bo-action/lever_retenue] échec ignoré :", e?.message));
       }
-      await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method: "POST", headers: { ...headers, "Prefer": "return=minimal" },
-        body: JSON.stringify({ action: "lever_retenue", target_id: mission_id }) }).catch(e => console.error("[bo-action/lever_retenue] échec ignoré :", e?.message));
       return res.status(200).json({ success: true });
     }
 

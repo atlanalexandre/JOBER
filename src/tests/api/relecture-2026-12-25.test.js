@@ -35,7 +35,7 @@ describe("arrêt par le prestataire", () => {
   });
   it("son remboursement porte les frais rendus, que le litige ne doit pas déduire deux fois", () => {
     expect(bloc).toContain('"metadata[alane_frais_rendus]"');
-    expect(bloc).toContain("const operationArret = `arret-${mission_id}-${aujourdHui}`");
+    expect(bloc).toContain("const operationArret = `arret-${mission_id}-${aujourdHui}-${annulerReste ? \"fin\" : \"jour\"}`");
     expect(bloc).toContain('"metadata[alane_operation]": operationArret');
   });
 });

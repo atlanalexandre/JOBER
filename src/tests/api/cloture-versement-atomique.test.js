@@ -60,7 +60,7 @@ describe("cancel_in_progress", () => {
     expect(suite).toContain('evenement: `interruption ${aujourdHui} (${annulerReste ? "arrêt" : "journée"})`');
     expect(suite).toContain("parPaiement: ajoutsPerdus.parPaiement || {}");
     expect(suite).toContain("centimesRendus: Number(rAjouts.centimes) || 0");
-    expect(b).toContain("remboursement: Math.round((refundAmount + ajoutsRendusEuros + renduRetard) * 100) / 100,");
+    expect(b).toContain("remboursement: Math.round((rembourseClient + ajoutsRendusEuros + renduRetard) * 100) / 100,");
     // Ce que Stripe a réellement rendu, même quand tout réussit (plafonné au reste remboursable).
     expect(b).toMatch(/const rAjouts = await rembourserAjoutsNonFaits\([^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*ajoutsRendusEuros = \(Number\(rAjouts\.centimes\) \|\| 0\) \/ 100;/);
   });

@@ -734,7 +734,9 @@ réservations à venir non démarrées (`client_id`, statuts `open` à `needs_re
 remboursées en entier, annulées, et le **prestataire** prévenu (« Prestation annulée par ALANE »,
 sans le motif). Elles restaient prévues jusque-là : un prestataire pouvait travailler pour un
 compte suspendu pour fraude. Une réservation **sans paiement rattaché** voit d'abord ses paiements
-relus chez Stripe (`paiementsAboutisDe()`) : un paiement abouti mais pas encore rattaché, ou une
+relus chez Stripe (`paiementsAboutisDe()`, puis la liste des paiements du client par
+`paiementDejaAbouti()`, à jour quand la recherche a une minute de retard — 31/12/2026) : un paiement
+abouti mais pas encore rattaché, ou une
 lecture impossible, la laisse en place avec un message à l'administrateur — annulée, elle sortait
 de tout ce qui relit les paiements orphelins, et l'argent restait encaissé (relecture du 30/12/2026).
 
@@ -990,8 +992,11 @@ les remboursements. **L'inverse** (relecture du 30/12/2026) : case cochée puis 
 premier paiement, réduit, confirmé — la seconde préparation avait remis `cashback_applique` à 0,
 si bien que rien n'était débité : le client payait moins et gardait son cashback, à chaque
 réservation. Le webhook appelle désormais `alignerReductionSurPaiement()` (`api/_cashback.js`)
-avant le débit : un paiement plus bas que ce qu'autorise la réduction inscrite la fait réécrire à
-la réduction réellement accordée (`reductionReelle()` = prix plein − montant reçu), puis débiter.
+avant le débit : chaque paiement porte sa propre réduction (`metadata[cashback_applique]`, écrite
+par `stripe-intent`), et si elle dépasse celle inscrite sur la prestation, celle-ci est réécrite
+puis débitée (`reductionReelle()`). Du 30 au 31/12/2026, la réduction était déduite de l'écart entre
+le prix et le montant reçu : un prix modifié après la préparation aurait été pris sur le solde d'un
+client qui n'avait pas choisi d'utiliser son cashback.
 
 `cashback_gagne` (numeric, 0 par défaut, migration `2026-12-24_missions_cashback_gagne.sql`) retient
 le cashback **crédité** au client à la validation de la prestation (`complete`, validation
@@ -3334,9 +3339,14 @@ compte une journée. Les durées s'écrivent « 7 h 40 » (`dureeTexte()`, `api/
 remboursement est plafonné à ce que la carte peut encore rendre ; à zéro (remboursements
 antérieurs, part réglée en cashback), Stripe refusait le montant nul et l'arrêt était refusé à
 chaque essai. Il passe désormais sans appel à Stripe, et l'e-mail interne signale le montant non
-remboursé. Au second essai d'un arrêt dont la réponse s'est perdue, le plafond a baissé et Stripe
-refuse la même clé avec un autre montant : le remboursement du jour (`arret-…`) est alors retrouvé
-(`remboursementDejaFait()`, `api/_virement.js`) au lieu d'être annoncé en échec.
+remboursé. Le client lit ce qui est **réellement** parti sur sa carte (`rembourseClient`) et, s'il
+est inférieur au dû, que le reste avait déjà été remboursé ou réglé en cashback (31/12/2026 : le
+montant dû était annoncé « remboursé » même quand rien n'était parti). Au second essai d'un arrêt
+dont la réponse s'est perdue, le plafond a baissé et Stripe refuse la même clé avec un autre
+montant : le remboursement du jour est alors retrouvé (`remboursementDejaFait()`,
+`api/_virement.js`) au lieu d'être annoncé en échec. Son étiquette porte l'issue, comme la clé
+d'idempotence (`arret-{mission}-{jour}-fin` ou `-jour`, 31/12/2026) : une journée écourtée le matin
+puis la prestation arrêtée l'après-midi ne sont pas confondues.
 
 **Tout ce qui suit un refus lit `actual_hours`** (relecture du 14/10/2026, `e2e/78`). Deux actions
 partaient encore de `hours` : l'**interruption en cours** (`cancel_in_progress`) rendait au client,
@@ -5604,7 +5614,8 @@ l'argent déjà rendu au client. Un remboursement **partiel** ne bloque rien (d�
 non assurée : déjà comptés dans le montant) ; un paiement illisible non plus. Levé au
 back-office, le versement **part** au passage suivant : la retenue est journalisée
 (`bo_logs`, `retenue_paiement_rembourse`) et une levée (`lever_retenue`) postérieure vaut décision
-de l'administrateur (`retenueLeveeApresControle()`, `cron-reset-monthly.js`). Jusqu'au 30/12/2026,
+de l'administrateur — la levée est journalisée **avant** d'être appliquée, et refusée (503) si le
+journal ne s'écrit pas (31/12/2026) (`retenueLeveeApresControle()`, `cron-reset-monthly.js`). Jusqu'au 30/12/2026,
 le même remboursement était retrouvé et le versement retenu de nouveau, sans fin — le
 prestataire, prévenu d'un virement, n'était jamais payé. Sur une réservation réglée en partie
 en cashback (`cashback_applique > 0`), la carte n'a porté qu'une part du prix : un remboursement

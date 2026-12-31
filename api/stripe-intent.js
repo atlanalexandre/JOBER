@@ -773,6 +773,10 @@ export default async function handler(req, res) {
       "metadata[client]":         callerPi.id || "",
       "metadata[prestataire_id]": prestataire_id_db,
       "metadata[candidature_id]": candidatureId,
+      // La réduction de CE paiement : la prestation, elle, ne garde que la
+      // dernière préparée. Le webhook s'y fie si le client confirme un paiement
+      // préparé avant d'avoir décoché la case (relecture du 31/12/2026).
+      "metadata[cashback_applique]": String(reduction),
     };
     if (validatedCustomerId) params.customer = validatedCustomerId;
 

@@ -12,15 +12,17 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("cashback : un paiement réduit confirmé après que la case a été décochée", () => {
   const mission = { id: "m1", montant_total: 100, cashback_applique: 0, cashback_debite: false };
-  it("la réduction réellement accordée est retrouvée depuis le montant payé", () => {
-    expect(reductionReelle(mission, 9000)).toBe(10);
-    expect(reductionReelle(mission, 10000)).toBeNull();
-    expect(reductionReelle({ ...mission, cashback_applique: 10 }, 9000)).toBeNull();
+  it("la réduction est celle portée par le paiement (31/12 : plus déduite d'un écart de prix)", () => {
+    expect(reductionReelle(mission, "10")).toBe(10);
+    expect(reductionReelle(mission, "0")).toBeNull();
+    expect(reductionReelle(mission, undefined)).toBeNull();
+    expect(reductionReelle({ ...mission, cashback_applique: 10 }, "10")).toBeNull();
+    expect(reductionReelle(mission, "150")).toBeNull();
   });
   it("elle est inscrite AVANT le débit, pour que le solde soit bien débité", async () => {
     const ecrits = [];
     vi.stubGlobal("fetch", vi.fn(async (url, o = {}) => { if (o.method === "PATCH") ecrits.push({ url, corps: JSON.parse(o.body) }); return rep(null); }));
-    const m = await alignerReductionSurPaiement(mission, 9000, "https://x", {});
+    const m = await alignerReductionSurPaiement(mission, "10", "https://x", {});
     expect(m.cashback_applique).toBe(10);
     expect(ecrits[0].corps).toEqual({ cashback_applique: 10 });
     expect(ecrits[0].url).toContain("cashback_debite.is.null");
@@ -84,11 +86,13 @@ describe("arrêt d'une prestation en cours", () => {
   });
   it("second essai : le remboursement du jour déjà fait est retrouvé", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => rep({ data: [
-      { id: "re_0", status: "failed", metadata: { alane_operation: "arret-m1-2027-01-04" } },
-      { id: "re_1", status: "succeeded", metadata: { alane_operation: "arret-m1-2027-01-04" } },
+      { id: "re_0", status: "failed", metadata: { alane_operation: "arret-m1-2027-01-04-fin" } },
+      { id: "re_1", status: "succeeded", metadata: { alane_operation: "arret-m1-2027-01-04-fin" } },
+      { id: "re_2", status: "succeeded", metadata: { alane_operation: "arret-m1-2027-01-04-jour" } },
     ] })));
-    expect(await remboursementDejaFait("pi_1", "arret-m1-2027-01-04", "sk")).toBe("re_1");
-    expect(await remboursementDejaFait("pi_1", "arret-m1-2027-01-05", "sk")).toBeNull();
+    expect(await remboursementDejaFait("pi_1", "arret-m1-2027-01-04-fin", "sk")).toBe("re_1");
+    expect(await remboursementDejaFait("pi_1", "arret-m1-2027-01-04-jour", "sk")).toBe("re_2");
+    expect(await remboursementDejaFait("pi_1", "arret-m1-2027-01-05-fin", "sk")).toBeNull();
   });
 });
 
