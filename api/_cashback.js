@@ -293,37 +293,43 @@ async function payePleinTarif(mission) {
 }
 
 /**
- * Réduction réellement accordée par un paiement plus bas que ce qu'autorise la
- * réduction inscrite — ou null s'il n'y a pas d'écart. Fonction pure.
+ * Réduction portée par le PAIEMENT confirmé, quand elle dépasse celle inscrite
+ * sur la prestation — sinon null. Fonction pure.
  *
  * Deux paiements préparés — case cochée, puis décochée — et le client confirmait
  * le PREMIER, réduit : la seconde préparation avait remis `cashback_applique` à
  * 0, si bien que rien n'était pris sur le solde. Il payait moins ET gardait son
  * cashback, à chaque réservation (relecture du 30/12/2026). C'est le pendant de
  * `payePleinTarif`.
+ *
+ * La réduction est lue dans `metadata[cashback_applique]` du paiement, écrite
+ * par stripe-intent — et non déduite de l'écart entre le prix et le montant
+ * payé : un prix modifié après la préparation aurait été pris sur le solde
+ * d'un client qui n'avait jamais choisi d'utiliser son cashback (relecture du
+ * 31/12/2026). Plafonnée au prix de la prestation.
  */
-export function reductionReelle(mission, recuCentimes) {
-  const recu = Number(recuCentimes);
-  if (!Number.isFinite(recu) || recu <= 0) return null;
-  const { min, max } = bornesMontant(mission);
-  if (!(max > 0) || recu >= min - 1) return null;
-  return Math.round(max - recu) / 100;
+export function reductionReelle(mission, reductionDuPaiement) {
+  const r = Math.round(Number(reductionDuPaiement) * 100) / 100;
+  if (!Number.isFinite(r) || r <= 0) return null;
+  const prix = Number(mission?.montant_total) || Number(mission?.tarif_horaire || 0) * Number(mission?.hours || 0);
+  if (!(prix > 0) || r > prix) return null;
+  return r > Number(mission?.cashback_applique || 0) + 0.005 ? r : null;
 }
 
 /**
- * Aligne la réduction inscrite sur ce que le paiement a réellement déduit, AVANT
- * le débit : c'est elle que débite `debiter_cashback_mission` et qui borne les
+ * Aligne la réduction inscrite sur celle du paiement confirmé, AVANT le débit :
+ * c'est elle que débite `debiter_cashback_mission` et qui borne les
  * remboursements. Ne lève jamais ; rend la prestation à jour.
  */
-export async function alignerReductionSurPaiement(mission, recuCentimes, supabaseUrl, headers) {
-  const reelle = reductionReelle(mission, recuCentimes);
+export async function alignerReductionSurPaiement(mission, reductionDuPaiement, supabaseUrl, headers) {
+  const reelle = reductionReelle(mission, reductionDuPaiement);
   if (reelle === null || mission?.cashback_debite) return mission;
   const r = await fetch(
     `${supabaseUrl}/rest/v1/missions?id=eq.${mission.id}&or=(cashback_debite.is.null,cashback_debite.eq.false)`,
     { method: "PATCH", headers: { ...headers, "Prefer": "return=minimal" }, body: JSON.stringify({ cashback_applique: reelle }) }
-  ).catch(e => { console.error(`[cashback] réduction réelle non inscrite sur ${mission.id} :`, e.message); return null; });
+  ).catch(e => { console.error(`[cashback] réduction du paiement non inscrite sur ${mission.id} :`, e.message); return null; });
   if (!r || !r.ok) {
-    console.error(`[cashback] réduction réelle de ${reelle.toFixed(2)} € NON inscrite sur ${mission.id} (${r?.status}) — `
+    console.error(`[cashback] réduction du paiement (${reelle.toFixed(2)} €) NON inscrite sur ${mission.id} (${r?.status}) — `
       + "le paiement a déduit plus que la réduction enregistrée : cashback à débiter à la main.");
     return mission;
   }

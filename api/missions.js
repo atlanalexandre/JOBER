@@ -5320,6 +5320,10 @@ export default async function handler(req, res) {
         : 0;
       const refundAmount = Math.max(0, Math.round((heuresPerduesAjoutees * tarifHoraire + fraisRendus) * 100) / 100);
       let stripeRefundId = null;
+      // Ce que le client récupère RÉELLEMENT sur sa carte : le remboursement est
+      // plafonné à ce qu'elle peut encore rendre, et peut être nul. Le message
+      // annonçait le montant dû, même quand rien n'était parti (31/12/2026).
+      let rembourseClient = refundAmount;
       const isWalletPaidInProgress = mission.stripe_payment_intent?.startsWith("wallet_");
 
       // Les heures ajoutées non faites : sans clé Stripe, rien ne pourrait être
@@ -5355,7 +5359,11 @@ export default async function handler(req, res) {
           // qu'il n'a prélevé — ce qui laisserait la prestation annulée et le
           // client sans son remboursement.
           const refundCents = await plafonnerRemboursement(Math.round(refundAmount * 100), mission, SUPABASE_URL, headers);
-          const operationArret = `arret-${mission_id}-${aujourdHui}`;
+          // L'issue fait partie de l'étiquette, comme de la clé d'idempotence : une
+          // journée écourtée le matin puis la prestation arrêtée l'après-midi font
+          // deux remboursements, que la reprise d'un essai perdu ne doit pas
+          // confondre (relecture du 31/12/2026).
+          const operationArret = `arret-${mission_id}-${aujourdHui}-${annulerReste ? "fin" : "jour"}`;
           // Plus rien de remboursable sur la carte (remboursements antérieurs,
           // part réglée en cashback) : Stripe refuse un montant nul, et l'arrêt
           // était refusé à chaque essai (relecture du 30/12/2026).
@@ -5391,9 +5399,11 @@ export default async function handler(req, res) {
             if (existant) rfData = { id: existant };
           }
           if (!rfRes) {
+            rembourseClient = 0;
             console.warn(`[cancel_in_progress] ${mission_id} : rien de remboursable sur la carte (${refundAmount} € dus) — arrêt sans remboursement Stripe.`);
           } else if (rfData?.id) {
             stripeRefundId = rfData.id;
+            rembourseClient = Math.min(refundAmount, (Number(refundCents) || 0) / 100);
             console.log("[cancel_in_progress] Stripe partial refund ok:", rfData.id, "amount:", refundCents);
           } else {
             console.error("[cancel_in_progress] Stripe refund failed:", JSON.stringify(rfData));
@@ -5689,7 +5699,9 @@ export default async function handler(req, res) {
       }
 
       if (parPrestataire && mission.client_id) {
-        const rendu = `${eur(refundAmount)} € vous ${refundAmount > 0 ? "sont remboursés, frais de service de la part non faite compris" : "sont dus : rien n'est à rembourser"}`;
+        const rendu = refundAmount > 0 && rembourseClient + 0.005 < refundAmount
+          ? `${eur(rembourseClient)} € vous sont remboursés sur votre carte, sur ${eur(refundAmount)} € dus : le reste avait déjà été remboursé ou réglé en cashback`
+          : `${eur(refundAmount)} € vous ${refundAmount > 0 ? "sont remboursés, frais de service de la part non faite compris" : "sont dus : rien n'est à rembourser"}`;
         await notifier({
             user_id: mission.client_id,
             type: "mission",
@@ -5758,7 +5770,9 @@ export default async function handler(req, res) {
                 <p style="margin-top:16px;font-size:13px;color:#666">
                   ${stripeRefundId
                     ? `Remboursement de ${eur(refundAmount)} € déjà effectué automatiquement (${stripeRefundId}).`
-                    : (refundAmount > 0
+                    : (refundAmount > 0 && rembourseClient === 0 && !isWalletPaidInProgress && mission.stripe_payment_intent
+                        ? `Rien de remboursable sur la carte (${eur(refundAmount)} € dus : déjà remboursés ou réglés en cashback) — vérifier sur <a href="https://dashboard.stripe.com/payments/${mission.stripe_payment_intent}" style="color:#7C6FE0">Stripe</a>.`
+                        : refundAmount > 0
                         ? `⚠️ Remboursement de ${eur(refundAmount)} € NON effectué — à traiter sur <a href="https://dashboard.stripe.com/payments/${mission.stripe_payment_intent}" style="color:#7C6FE0">Stripe</a>.`
                         : "Aucun remboursement dû.")}<br>
                   ${annulerReste
@@ -5780,7 +5794,7 @@ export default async function handler(req, res) {
         heuresPerdues: heuresPerduesTotal,
         // Ce qui est réellement parti : des heures ajoutées non rendues ne
         // sont pas annoncées au client comme remboursées.
-        remboursement: Math.round((refundAmount + ajoutsRendusEuros + renduRetard) * 100) / 100,
+        remboursement: Math.round((rembourseClient + ajoutsRendusEuros + renduRetard) * 100) / 100,
         remboursementHeuresAjoutees: ajoutsRendusEuros,
         ...(ajoutsRendus ? {} : { heuresAjouteesARembourser: Math.round((ajoutsPerdus.valeur - ajoutsRendusEuros) * 100) / 100 }),
         proratedAmount,
