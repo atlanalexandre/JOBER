@@ -31,5 +31,8 @@ test("validation automatique : la prestation compte au quota mensuel", async () 
 
   const [apres] = await sql(`select missions_completed_month n from profiles where id = '${p.id}'`);
   console.log("[90] quota :", avant.n, "→", apres.n);
-  expect(Number(apres.n), "une journée de plus au compteur du mois").toBe(Number(avant.n || 0) + 1);
+  // Le quota se compte par mois civil : le 1er ou le 2 du mois, la journée d'il y a
+  // deux jours appartient au mois écoulé et ne compte pas (rouge le 01/01/2027).
+  const duMois = jour.slice(0, 7) === new Date().toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" }).slice(0, 7) ? 1 : 0;
+  expect(Number(apres.n), "une journée de plus au compteur du mois").toBe(Number(avant.n || 0) + duMois);
 });

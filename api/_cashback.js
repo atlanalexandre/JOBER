@@ -312,8 +312,11 @@ export function reductionReelle(mission, reductionDuPaiement) {
   const r = Math.round(Number(reductionDuPaiement) * 100) / 100;
   if (!Number.isFinite(r) || r <= 0) return null;
   const prix = Number(mission?.montant_total) || Number(mission?.tarif_horaire || 0) * Number(mission?.hours || 0);
-  if (!(prix > 0) || r > prix) return null;
-  return r > Number(mission?.cashback_applique || 0) + 0.005 ? r : null;
+  if (!(prix > 0)) return null;
+  // Plafonnée au prix : un prix baissé après la préparation ne doit pas faire
+  // oublier la réduction — il la ramène au prix (relecture du 01/01/2027).
+  const plafonnee = Math.min(r, Math.round(prix * 100) / 100);
+  return plafonnee > Number(mission?.cashback_applique || 0) + 0.005 ? plafonnee : null;
 }
 
 /**

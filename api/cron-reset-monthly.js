@@ -3005,12 +3005,14 @@ ${(() => {
 export async function retenueLeveeApresControle(missionId, supabaseUrl, headers) {
   try {
     const r = await fetch(`${supabaseUrl}/rest/v1/bo_logs?target_id=eq.${missionId}`
-      + "&action=in.(retenue_paiement_rembourse,lever_retenue)&select=action,created_at&order=created_at.desc&limit=50", { headers });
+      + "&action=in.(retenue_paiement_rembourse,lever_retenue,lever_retenue_sans_effet)&select=action,created_at&order=created_at.desc&limit=50", { headers });
     const l = await r.json().catch(() => null);
     if (!r.ok || !Array.isArray(l)) {
       console.error(`[versements] journal des retenues de ${missionId} illisible (${r.status}) — retenue maintenue.`);
       return false;
     }
+    // Une levée restée sans effet (retenue introuvable, écriture refusée) est
+    // suivie de `lever_retenue_sans_effet` : elle ne compte pas (01/01/2027).
     // La levée doit SUIVRE une retenue pour ce motif : une levée plus ancienne,
     // d'une retenue d'une autre nature, ne vaut pas accord sur un paiement
     // remboursé depuis.

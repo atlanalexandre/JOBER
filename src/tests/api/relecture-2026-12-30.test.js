@@ -17,7 +17,8 @@ describe("cashback : un paiement réduit confirmé après que la case a été d�
     expect(reductionReelle(mission, "0")).toBeNull();
     expect(reductionReelle(mission, undefined)).toBeNull();
     expect(reductionReelle({ ...mission, cashback_applique: 10 }, "10")).toBeNull();
-    expect(reductionReelle(mission, "150")).toBeNull();
+    // Plafonnée au prix depuis le 01/01/2027.
+    expect(reductionReelle(mission, "150")).toBe(100);
   });
   it("elle est inscrite AVANT le débit, pour que le solde soit bien débité", async () => {
     const ecrits = [];
@@ -90,8 +91,8 @@ describe("arrêt d'une prestation en cours", () => {
       { id: "re_1", status: "succeeded", metadata: { alane_operation: "arret-m1-2027-01-04-fin" } },
       { id: "re_2", status: "succeeded", metadata: { alane_operation: "arret-m1-2027-01-04-jour" } },
     ] })));
-    expect(await remboursementDejaFait("pi_1", "arret-m1-2027-01-04-fin", "sk")).toBe("re_1");
-    expect(await remboursementDejaFait("pi_1", "arret-m1-2027-01-04-jour", "sk")).toBe("re_2");
+    expect((await remboursementDejaFait("pi_1", "arret-m1-2027-01-04-fin", "sk"))?.id).toBe("re_1");
+    expect((await remboursementDejaFait("pi_1", "arret-m1-2027-01-04-jour", "sk"))?.id).toBe("re_2");
     expect(await remboursementDejaFait("pi_1", "arret-m1-2027-01-05-fin", "sk")).toBeNull();
   });
 });
