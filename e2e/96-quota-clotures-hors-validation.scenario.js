@@ -26,6 +26,10 @@ async function prestationAcceptee() {
 }
 
 const jour = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" });
+// Le quota se compte par mois civil : un jour du mois écoulé ne compte pas au mois
+// en cours. Placées avant le jour, les journées du test tombent dans le mois
+// précédent les premiers jours du mois — rouge le 01/01/2027 sans défaut du code.
+const duMois = (...decalages) => decalages.filter(d => jour(d).slice(0, 7) === jour(0).slice(0, 7)).length;
 
 test("validation forcée par le back-office : chaque journée compte au quota", async () => {
   // Trois jours (avant-hier → aujourd'hui), comme une validation par le client.
@@ -35,7 +39,7 @@ test("validation forcée par le back-office : chaque journée compte au quota", 
   const avant = await compteur(p);
   const r = await bo("force_complete_mission", { mission_id: m.id });
   expect(r.statut, r.texte.slice(0, 200)).toBe(200);
-  expect(await compteur(p), "trois journées de plus au compteur du mois").toBe(avant + 3);
+  expect(await compteur(p), "trois journées de plus au compteur du mois").toBe(avant + duMois(-2, -1, 0));
 });
 
 test("série arrêtée en cours : les journées faites comptent au quota", async () => {
@@ -48,7 +52,7 @@ test("série arrêtée en cours : les journées faites comptent au quota", async
   const r = await api("/api/missions", { action: "cancel_in_progress", mission_id: m.id, annuler_reste: true }, c.jeton);
   expect(r.statut, r.texte.slice(0, 200)).toBe(200);
   expect((await sql(`select status from missions where id = '${m.id}'`))[0].status).toBe("completed");
-  expect(await compteur(p), "les deux journées faites, pas les deux annulées").toBe(avant + 2);
+  expect(await compteur(p), "les deux journées faites, pas les deux annulées").toBe(avant + duMois(-1, 0));
 });
 
 test("litige versé au prestataire : la prestation compte au quota, une seule fois", async () => {
