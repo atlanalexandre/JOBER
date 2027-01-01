@@ -23,7 +23,7 @@ describe("arrêt en cours", () => {
   });
   it("le client lit ce qui a réellement été remboursé", () => {
     expect(bloc).toContain("rembourseClient = 0;");
-    expect(bloc).toContain("rembourseClient = Math.min(refundAmount, (Number(refundCents) || 0) / 100);");
+    expect(bloc).toContain("rembourseClient = Math.min(refundAmount, (Number(rfData.amount ?? refundCents) || 0) / 100);");
     expect(bloc).toContain("remboursement: Math.round((rembourseClient + ajoutsRendusEuros + renduRetard) * 100) / 100");
     expect(bloc).toMatch(/rembourseClient \+ 0\.005 < refundAmount/);
   });

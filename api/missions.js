@@ -5367,6 +5367,12 @@ export default async function handler(req, res) {
           // Plus rien de remboursable sur la carte (remboursements antérieurs,
           // part réglée en cashback) : Stripe refuse un montant nul, et l'arrêt
           // était refusé à chaque essai (relecture du 30/12/2026).
+          // Plafond nul au second essai d'un arrêt dont la réponse s'est perdue :
+          // le premier essai a peut-être vidé la carte. On le cherche avant de
+          // conclure que rien n'a été rendu (relecture du 01/01/2027).
+          const dejaFait = !(refundCents > 0)
+            ? await remboursementDejaFait(mission.stripe_payment_intent, operationArret, STRIPE_SECRET_KEY_CANCEL)
+            : null;
           const rfRes = !(refundCents > 0) ? null : await fetch("https://api.stripe.com/v1/refunds", {
             method: "POST",
             headers: {
@@ -5390,20 +5396,22 @@ export default async function handler(req, res) {
               ...(fraisRendus > 0 ? { "metadata[alane_frais_rendus]": String(Math.min(refundCents ?? Math.round(refundAmount * 100), Math.round(fraisRendus * 100))) } : {}),
             }).toString(),
           });
-          let rfData = rfRes ? await rfRes.json() : null;
+          let rfData = rfRes ? await rfRes.json() : (dejaFait ? { id: dejaFait.id, amount: dejaFait.centimes } : null);
           // Second essai après une réponse perdue : le plafond a baissé du
           // remboursement déjà fait, le montant diffère et Stripe refuse la même
           // clé. Le remboursement du jour existe déjà : on le reprend.
           if (rfRes && !rfData?.id && rfData?.error?.type === "idempotency_error") {
             const existant = await remboursementDejaFait(mission.stripe_payment_intent, operationArret, STRIPE_SECRET_KEY_CANCEL);
-            if (existant) rfData = { id: existant };
+            if (existant) rfData = { id: existant.id, amount: existant.centimes };
           }
-          if (!rfRes) {
+          if (!rfData?.id && !rfRes) {
             rembourseClient = 0;
             console.warn(`[cancel_in_progress] ${mission_id} : rien de remboursable sur la carte (${refundAmount} € dus) — arrêt sans remboursement Stripe.`);
           } else if (rfData?.id) {
             stripeRefundId = rfData.id;
-            rembourseClient = Math.min(refundAmount, (Number(refundCents) || 0) / 100);
+            // Le montant du remboursement lui-même : au second essai, le
+            // plafond recalculé a déjà baissé de ce qui a été rendu.
+            rembourseClient = Math.min(refundAmount, (Number(rfData.amount ?? refundCents) || 0) / 100);
             console.log("[cancel_in_progress] Stripe partial refund ok:", rfData.id, "amount:", refundCents);
           } else {
             console.error("[cancel_in_progress] Stripe refund failed:", JSON.stringify(rfData));

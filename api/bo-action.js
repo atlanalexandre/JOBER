@@ -3055,10 +3055,19 @@ ${cvIncomplet ? `
         { method: "PATCH", headers: { ...headers, "Prefer": "return=representation" },
           body: JSON.stringify({ payout_status: "pending", payout_hold_reason: null,
                                  payout_hold_at: null, payout_hold_until: null }) }
-      );
-      const rows = await patch.json().catch(() => []);
-      if (!patch.ok || !Array.isArray(rows) || rows.length === 0) {
-        return res.status(409).json({ error: "Aucune retenue en cours sur cette prestation." });
+      ).catch(e => { console.error("[bo-action/lever_retenue] levée non écrite :", e?.message); return null; });
+      const rows = patch?.ok ? await patch.json().catch(() => []) : [];
+      if (!patch || !patch.ok || !Array.isArray(rows) || rows.length === 0) {
+        // Le journal dit déjà « levée » : on le contredit, sans quoi le
+        // traitement des versements la prendrait pour la décision de
+        // l'administrateur et verserait sur un paiement remboursé
+        // (relecture du 01/01/2027).
+        const annule = await fetch(`${SUPABASE_URL}/rest/v1/bo_logs`, { method: "POST", headers: { ...headers, "Prefer": "return=minimal" },
+          body: JSON.stringify({ action: "lever_retenue_sans_effet", target_id: mission_id }) })
+          .catch(e => { console.error("[bo-action/lever_retenue] contre-écriture non écrite :", e?.message); return null; });
+        if (!annule || !annule.ok) console.error(`[bo-action/lever_retenue] ⚠️ levée sans effet NON journalisée pour ${mission_id} (${annule?.status}) — `
+          + "un versement sur paiement remboursé pourrait partir : vérifier la prestation.");
+        return res.status(patch?.ok ? 409 : 500).json({ error: patch?.ok ? "Aucune retenue en cours sur cette prestation." : "La retenue n'a pas pu être levée. Réessayez." });
       }
       if (rows[0].prestataire_id) {
         await notifier({ user_id: rows[0].prestataire_id, type: "system",
