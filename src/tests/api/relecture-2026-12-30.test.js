@@ -17,8 +17,8 @@ describe("cashback : un paiement réduit confirmé après que la case a été d�
     expect(reductionReelle(mission, "0")).toBeNull();
     expect(reductionReelle(mission, undefined)).toBeNull();
     expect(reductionReelle({ ...mission, cashback_applique: 10 }, "10")).toBeNull();
-    // Plafonnée au prix depuis le 01/01/2027.
-    expect(reductionReelle(mission, "150")).toBe(100);
+    // Jamais le prix entier : le reste à payer minimal reste dû (02/01/2027).
+    expect(reductionReelle(mission, "150")).toBe(99);
   });
   it("elle est inscrite AVANT le débit, pour que le solde soit bien débité", async () => {
     const ecrits = [];

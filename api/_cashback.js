@@ -306,16 +306,25 @@ async function payePleinTarif(mission) {
  * par stripe-intent — et non déduite de l'écart entre le prix et le montant
  * payé : un prix modifié après la préparation aurait été pris sur le solde
  * d'un client qui n'avait jamais choisi d'utiliser son cashback (relecture du
- * 31/12/2026). Plafonnée au prix de la prestation.
+ * 31/12/2026). Plafonnée à la part du prix que la carte n'a pas payée.
  */
-export function reductionReelle(mission, reductionDuPaiement) {
+export function reductionReelle(mission, reductionDuPaiement, payeParCarte = null) {
   const r = Math.round(Number(reductionDuPaiement) * 100) / 100;
   if (!Number.isFinite(r) || r <= 0) return null;
   const prix = Number(mission?.montant_total) || Number(mission?.tarif_horaire || 0) * Number(mission?.hours || 0);
   if (!(prix > 0)) return null;
-  // Plafonnée au prix : un prix baissé après la préparation ne doit pas faire
-  // oublier la réduction — il la ramène au prix (relecture du 01/01/2027).
-  const plafonnee = Math.min(r, Math.round(prix * 100) / 100);
+  // Plafonnée à ce que la carte n'a PAS payé : carte et cashback ensemble ne
+  // dépassent jamais le prix. Ramenée au prix entier (01/01/2027), elle faisait
+  // payer deux fois un prix baissé après la préparation — la carte, puis le
+  // solde —, et `montantCharge()` tombait à 0 : plus aucun remboursement
+  // possible sur la carte (relecture du 02/01/2027). Sans le montant payé, le
+  // reste à payer minimal sert de borne.
+  const carte = Number(payeParCarte);
+  const plafond = Number.isFinite(carte) && carte > 0
+    ? prix - carte
+    : prix - RESTE_A_PAYER_MIN;
+  const plafonnee = Math.round(Math.min(r, plafond) * 100) / 100;
+  if (!(plafonnee > 0)) return null;
   return plafonnee > Number(mission?.cashback_applique || 0) + 0.005 ? plafonnee : null;
 }
 
@@ -324,8 +333,8 @@ export function reductionReelle(mission, reductionDuPaiement) {
  * c'est elle que débite `debiter_cashback_mission` et qui borne les
  * remboursements. Ne lève jamais ; rend la prestation à jour.
  */
-export async function alignerReductionSurPaiement(mission, reductionDuPaiement, supabaseUrl, headers) {
-  const reelle = reductionReelle(mission, reductionDuPaiement);
+export async function alignerReductionSurPaiement(mission, reductionDuPaiement, supabaseUrl, headers, payeParCarte = null) {
+  const reelle = reductionReelle(mission, reductionDuPaiement, payeParCarte);
   if (reelle === null || mission?.cashback_debite) return mission;
   const r = await fetch(
     `${supabaseUrl}/rest/v1/missions?id=eq.${mission.id}&or=(cashback_debite.is.null,cashback_debite.eq.false)`,

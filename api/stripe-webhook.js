@@ -542,7 +542,9 @@ export default async function handler(req, res) {
       // case soit décochée) fait d'abord réaligner celle-ci : sans quoi rien
       // n'était débité (relecture du 30/12/2026).
       const aDebiter = await alignerReductionSurPaiement(patchedRows[0],
-        intent.metadata?.cashback_applique, SUPABASE_URL, headers);
+        intent.metadata?.cashback_applique, SUPABASE_URL, headers,
+        // Ce que la carte a payé : la réduction ne couvre que le reste.
+        Number(intent.amount_received || intent.amount || 0) / 100 || null);
       await debiterCashback(aDebiter, SUPABASE_URL, headers);
 
       // Prestataire écarté : le client doit savoir que sa prestation est payée

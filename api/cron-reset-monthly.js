@@ -3016,7 +3016,20 @@ export async function retenueLeveeApresControle(missionId, supabaseUrl, headers)
     // La levée doit SUIVRE une retenue pour ce motif : une levée plus ancienne,
     // d'une retenue d'une autre nature, ne vaut pas accord sur un paiement
     // remboursé depuis.
-    return l[0]?.action === "lever_retenue" && l.some(x => x.action === "retenue_paiement_rembourse");
+    // Chaque `lever_retenue_sans_effet` annule la levée qui la précède, et elle
+    // seule : un second clic sur une retenue déjà levée écrit une levée puis sa
+    // contre-écriture, et la levée réussie d'avant doit continuer de compter
+    // (relecture du 02/01/2027). Une retenue posée après la dernière levée
+    // valable la rend caduque.
+    let annulees = 0;
+    for (const x of l) {
+      if (x.action === "lever_retenue_sans_effet") annulees++;
+      else if (x.action === "lever_retenue") {
+        if (annulees > 0) { annulees--; continue; }
+        return l.some(y => y.action === "retenue_paiement_rembourse");
+      } else return false;
+    }
+    return false;
   } catch (e) {
     console.error(`[versements] journal des retenues de ${missionId} illisible :`, e.message, "— retenue maintenue.");
     return false;
