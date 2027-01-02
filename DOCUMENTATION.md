@@ -994,8 +994,9 @@ si bien que rien n'était débité : le client payait moins et gardait son cashb
 réservation. Le webhook appelle désormais `alignerReductionSurPaiement()` (`api/_cashback.js`)
 avant le débit : chaque paiement porte sa propre réduction (`metadata[cashback_applique]`, écrite
 par `stripe-intent`), et si elle dépasse celle inscrite sur la prestation, celle-ci est réécrite
-puis débitée (`reductionReelle()`, plafonnée au prix de la prestation — 01/01/2027 : au-delà,
-elle était oubliée au lieu d'être ramenée au prix). Du 30 au 31/12/2026, la réduction était déduite de l'écart entre
+puis débitée (`reductionReelle()`, plafonnée à la part du prix que la carte n'a **pas** payée —
+02/01/2027 : ramenée au prix entier la veille, elle faisait payer deux fois un prix baissé après la
+préparation, et rendait la carte impossible à rembourser). Du 30 au 31/12/2026, la réduction était déduite de l'écart entre
 le prix et le montant reçu : un prix modifié après la préparation aurait été pris sur le solde d'un
 client qui n'avait pas choisi d'utiliser son cashback.
 
@@ -5619,7 +5620,9 @@ back-office, le versement **part** au passage suivant : la retenue est journalis
 (`bo_logs`, `retenue_paiement_rembourse`) et une levée (`lever_retenue`) postérieure vaut décision
 de l'administrateur — la levée est journalisée **avant** d'être appliquée, et refusée (503) si le
 journal ne s'écrit pas (31/12/2026) ; si la levée elle-même échoue ensuite (retenue introuvable,
-écriture refusée), `lever_retenue_sans_effet` la contredit et elle ne compte pas (01/01/2027) (`retenueLeveeApresControle()`, `cron-reset-monthly.js`). Jusqu'au 30/12/2026,
+écriture refusée), `lever_retenue_sans_effet` la contredit et elle ne compte pas (01/01/2027) —
+chaque contre-écriture n'annule que la levée qui la précède : un second clic sur une retenue déjà
+levée ne fait pas oublier la levée réussie (02/01/2027) (`retenueLeveeApresControle()`, `cron-reset-monthly.js`). Jusqu'au 30/12/2026,
 le même remboursement était retrouvé et le versement retenu de nouveau, sans fin — le
 prestataire, prévenu d'un virement, n'était jamais payé. Sur une réservation réglée en partie
 en cashback (`cashback_applique > 0`), la carte n'a porté qu'une part du prix : un remboursement

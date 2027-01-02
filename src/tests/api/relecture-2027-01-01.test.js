@@ -38,7 +38,8 @@ describe("levée de retenue sans effet", () => {
 });
 
 describe("cashback : réduction plafonnée au prix, pas oubliée", () => {
-  it("prix baissé sous la réduction du paiement : ramenée au prix", () => {
-    expect(reductionReelle({ montant_total: 25, cashback_applique: 0 }, "30")).toBe(25);
+  it("prix baissé sous la réduction du paiement : jamais le prix entier (02/01/2027)", () => {
+    // Sans le montant payé : le reste à payer minimal sert de borne.
+    expect(reductionReelle({ montant_total: 25, cashback_applique: 0 }, "30")).toBe(24);
   });
 });

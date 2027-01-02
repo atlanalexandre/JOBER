@@ -11,7 +11,9 @@ describe("cashback : la réduction vient du paiement, jamais d'un écart de prix
   it("le webhook aligne sur cette réduction, pas sur le montant reçu", () => {
     const src = lire("stripe-webhook.js");
     expect(src).toContain("alignerReductionSurPaiement(patchedRows[0],\n        intent.metadata?.cashback_applique");
-    expect(src).not.toMatch(/alignerReductionSurPaiement\([^)]*amount_received/);
+    // Le montant payé ne sert que de plafond (02/01/2027) : la réduction reste
+    // celle du paiement, jamais l'écart entre le prix et le montant reçu.
+    expect(src).not.toMatch(/alignerReductionSurPaiement\(patchedRows\[0\],\s*[^,]*amount_received/);
   });
 });
 
